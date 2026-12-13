@@ -2093,6 +2093,7 @@ function buildRunPanel() {
   const slider = el('input'); slider.type = 'range'; slider.min = 0; slider.max = s0.seats; slider.value = S.bookingLimit;
   const num = el('input', 'bl-num'); num.type = 'number'; num.min = 0; num.max = s0.seats; num.value = S.bookingLimit;
   const setAll = v => {
+    if (staticLimitLocked()) { slider.value = S.bookingLimit; num.value = S.bookingLimit; return; }
     v = Math.max(0, Math.min(s0.seats, parseInt(v) || 0));
     S.bookingLimit = v; slider.value = v; num.value = v;
     for (let w = 0; w < s0.weeksToSell; w++) S.perWeekLimit[w] = v;
@@ -2101,14 +2102,17 @@ function buildRunPanel() {
     syncWeekInputs(); liveRedraw();
   };
   slider.oninput = () => setAll(slider.value); num.oninput = () => setAll(num.value);
+  const locked = staticLimitLocked();
+  slider.disabled = locked; num.disabled = locked;
   row.appendChild(slider); row.appendChild(num);
   ctl.appendChild(row);
   ctl.appendChild(el('div', 'bl-prot', `Protected (business) seats: <b id="bl-prot">${s0.seats - S.bookingLimit}</b>`));
+  if (locked) ctl.appendChild(el('div', 'bl-sub',
+    `Locked for this flight (week ${s0.currentWeek} of ${s0.weeksToSell}). The limit is fixed over the whole sales horizon; change it before week 1 or after the flight ends.`));
 
-  // per-week editor (available in every challenge; essential for the booking curve in challenge 2)
-  ctl.appendChild(el('div', 'bl-sub', S.challenge === 2
-    ? 'Booking curve — set the leisure limit for each week:'
-    : 'Per-week booking limits (optional — vary the limit week by week):'));
+  // per-week editor: challenge 2 only (challenges 1 and 3 use one fixed limit)
+  if (S.challenge === 2) {
+  ctl.appendChild(el('div', 'bl-sub', 'Booking curve — set the leisure limit for each week:'));
   const grid = el('div', 'week-grid');
   for (let w = 1; w <= s0.weeksToSell; w++) {
     const cell = el('div', 'week-cell');
@@ -2122,6 +2126,7 @@ function buildRunPanel() {
     cell.appendChild(inp); grid.appendChild(cell);
   }
   ctl.appendChild(grid);
+  }
   left.appendChild(ctl);
 
   const restart = el('button', 'btn-plain btn-restart', '↻ Restart Challenge');
@@ -2156,6 +2161,7 @@ function doRestartChallenge() {
 // push the per-week booking curve (and single limit) into the simulator
 function applyPerWeekToSim() {
   const s = sim();
+  if (S.challenge !== 2) { s.setUniformProtected(s.seats - S.bookingLimit); return; }
   for (let w = 0; w < s.weeksToSell; w++) s.protectedSeatsPerWeek[w] = s.seats - S.perWeekLimit[w];
   s.protectedSeats = s.seats - S.bookingLimit;
 }
@@ -2304,6 +2310,12 @@ function refreshAll() {
 }
 
 function noWeeksNow() { return sim().currentWeek === 0; }
+// static challenges (1 and 3): the booking limit can only change before week 1
+// or after the last week of a flight, never in between.
+function staticLimitLocked() {
+  const s = sim();
+  return S.challenge !== 2 && s.currentWeek > 0 && s.currentWeek < s.weeksToSell;
+}
 
 /* sizing helper for hi-dpi canvases */
 function fitCanvas(cv, w, h) {
@@ -2324,6 +2336,7 @@ function drawWeeklyWrap() {
   cv._wgeom = { W, H };
   const applyDrag = ev => {
     if (typeof weeklyStatusProtectedFromMouse !== 'function') return;
+    if (staticLimitLocked()) return;
     const r = cv.getBoundingClientRect();
     const hit = weeklyStatusProtectedFromMouse(ev.clientX - r.left, ev.clientY - r.top, sim(), W, H);
     if (!hit) return;
@@ -2331,8 +2344,13 @@ function drawWeeklyWrap() {
     const wk = Math.max(1, Math.min(s.weeksToSell, hit.week || 1));
     s.protectedSeatsPerWeek[wk - 1] = prot;
     if (s.challenge === 2) { S.perWeekLimit[wk - 1] = s.seats - prot; }
-    else { for (let i = 0; i < s.weeksToSell; i++) s.protectedSeatsPerWeek[i] = prot; s.protectedSeats = prot; S.bookingLimit = s.seats - prot; }
+    else { s.setUniformProtected(prot); S.bookingLimit = s.seats - prot; S.perWeekLimit.fill(S.bookingLimit); }
     drawWeeklyWrap();
+    if (s.challenge !== 2 && S.topTab === 'run') {
+      const sl = $('.bl-row input[type=range]'), nm = $('.bl-row .bl-num'), b = $('#bl-prot');
+      if (sl) sl.value = S.bookingLimit; if (nm) nm.value = S.bookingLimit; if (b) b.textContent = prot;
+      drawPlane();
+    }
   };
   cv.onmousedown = ev => { cv._dragging = true; applyDrag(ev); };
   cv.onmousemove = ev => { if (cv._dragging) applyDrag(ev); };

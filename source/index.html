@@ -145,14 +145,19 @@
 
   /* ---- run tab: buttons left, plane right ---- */
   .run-panel{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
-  .run-left{flex:0 0 300px;display:flex;flex-direction:column;gap:10px}
+  .run-left{flex:0 0 360px;display:flex;flex-direction:column;gap:10px}
   .run-plane{flex:1;min-width:320px}
+  .bl-sub{font-size:11px;color:#5a6b82;margin-top:8px;margin-bottom:2px}
+  .week-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+  .week-cell{display:flex;flex-direction:column;align-items:center;gap:1px}
+  .week-no{font-size:9px;color:#7183a0;line-height:1}
+  .week-input{width:100%;min-width:26px;padding:2px 1px;font-size:11px;border:1px solid #8097b3;border-radius:3px;text-align:center}
   .plane-canvas{display:block;width:100%;border:1px solid var(--panel-border);border-radius:6px;background:#fff}
   .btn-restart{align-self:flex-start}
 
   /* ---- parameters ---- */
   .params-panel{display:flex;gap:18px;align-items:stretch;flex-wrap:wrap}
-  .nvalues-host{flex:1;min-width:340px;height:120px;background:#fff;border:1px solid var(--panel-border);border-radius:4px;overflow:hidden}
+  .nvalues-host{flex:1;min-width:340px;height:180px;background:#fff;border:1px solid var(--panel-border);border-radius:4px;overflow:hidden}
   .params-controls{flex:0 0 320px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
   .settings-box{flex-basis:100%;border:1px solid var(--panel-border);border-radius:6px;padding:8px 10px;background:#fff;font-size:12px}
   .settings-title{font-weight:700;margin-bottom:4px;color:#30425c}

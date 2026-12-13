@@ -294,6 +294,10 @@ class AeroSimulator {
     this.soldFlights = 0;
     this.economyRequests = 0; this.firstClassRequests = 0;
     this.economySold = 0; this.firstClassSold = 0;
+    this.revenue = 0; this.loss = 0; this.maxRevenue = 0; this.weeklyRevenue = 0;
+    this.economySoldThisWeek = 0; this.firstClassSoldThisWeek = 0;
+    this.economyRequestsThisWeek = 0; this.firstClassRequestsThisWeek = 0;
+    this.thisWeekProtectedSeats = this.protectedSeats;
     this.rng = new VeryRandom();
     this.rng.initRandomGenerator();
     this.generatePassengerRequests();
@@ -323,9 +327,9 @@ class AeroSimulator {
     this.economyRequestsThisWeek = 0;
     this.firstClassRequestsThisWeek = 0;
     const requests = [];
-    this.thisWeekProtectedSeats = this.challenge === 2
-      ? this.protectedSeatsPerWeek[this.currentWeek - 1]
-      : this.protectedSeats;
+    // per-week protected seats now honoured in every challenge (uniform weeks ==
+    // single static limit, so this is numerically identical to the old ch1/ch3 path)
+    this.thisWeekProtectedSeats = this.protectedSeatsPerWeek[this.currentWeek - 1];
 
     if (this.challenge !== 3) {
       while (true) {
@@ -419,9 +423,15 @@ class AeroSimulator {
     if (reps) this.flightRepetitions = reps;
     for (let k = 0; k <= this.seats; k++) {
       this.protectedSeats = k;
+      for (let w = 0; w < this.weeksToSell; w++) this.protectedSeatsPerWeek[w] = k; // uniform sweep
       this.flightRepetition();
     }
     this.flightRepetitions = saved;
+  }
+  // set a single booking limit on all weeks (used by the single-limit control)
+  setUniformProtected(prot) {
+    this.protectedSeats = prot;
+    for (let w = 0; w < this.weeksToSell; w++) this.protectedSeatsPerWeek[w] = prot;
   }
 }
 
