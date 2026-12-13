@@ -89,7 +89,7 @@
 
   /* content */
   .content-body{padding:8px}
-  .canvas-host{width:100%;height:440px;background:#fff;border:1px solid var(--panel-border);border-radius:4px;overflow:hidden}
+  .canvas-host{width:100%;height:516px;background:#fff;border:1px solid var(--panel-border);border-radius:4px;overflow:hidden}
   .graph-canvas{display:block}
 
   /* flight status */
@@ -121,6 +121,49 @@
   .help-win{background:#fff;max-width:640px;max-height:80vh;overflow:auto;padding:22px;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5);position:relative}
   .help-win h1,.help-win h2,.help-win h3{color:var(--kblue-d)}
   .help-close{position:sticky;bottom:0;float:right;margin-top:10px}
+
+  /* ---- menu bar ---- */
+  .menubar{display:flex;gap:2px;background:linear-gradient(180deg,#e9eef5,#d4ddea);border-bottom:1px solid var(--panel-border);padding:2px 6px;position:relative;z-index:20}
+  .menu{position:relative}
+  .menu-label{padding:4px 12px;font-size:13px;cursor:default;border-radius:4px}
+  .menu:hover .menu-label,.menu.open .menu-label{background:var(--kblue);color:#fff}
+  .menu-drop{display:none;position:absolute;top:100%;left:0;min-width:210px;background:#f6f8fb;border:1px solid var(--panel-border);box-shadow:0 6px 18px rgba(0,0,0,.3);border-radius:0 0 6px 6px;z-index:30;padding:4px 0}
+  .menu.open .menu-drop{display:block}
+  .menu-item{padding:5px 14px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .menu-item:hover{background:var(--kblue);color:#fff}
+  .menu-sep{height:1px;background:#c3cedd;margin:4px 0}
+
+  /* ---- chooser menu + title ---- */
+  .chooser-menu{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:4px}
+  .chooser-menubtn{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);color:#eaf1fb;border-radius:6px;padding:5px 10px;font-size:12.5px;cursor:pointer}
+  .chooser-menubtn:hover{background:rgba(255,255,255,.26)}
+  .chooser-menubtn img{width:14px;height:14px}
+  .chooser-title{color:#cdddf2;font-size:13px;letter-spacing:.04em;margin-top:2px}
+  .chooser-seed{color:#b7c6dc;font-size:11.5px;margin-top:8px}
+  .challenge-card{cursor:pointer;transition:transform .08s,box-shadow .12s}
+  .challenge-card.hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.4);outline:2px solid #88aad8}
+
+  /* ---- run tab: buttons left, plane right ---- */
+  .run-panel{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+  .run-left{flex:0 0 300px;display:flex;flex-direction:column;gap:10px}
+  .run-plane{flex:1;min-width:320px}
+  .plane-canvas{display:block;width:100%;border:1px solid var(--panel-border);border-radius:6px;background:#fff}
+  .btn-restart{align-self:flex-start}
+
+  /* ---- parameters ---- */
+  .params-panel{display:flex;gap:18px;align-items:stretch;flex-wrap:wrap}
+  .nvalues-host{flex:1;min-width:340px;height:120px;background:#fff;border:1px solid var(--panel-border);border-radius:4px;overflow:hidden}
+  .params-controls{flex:0 0 320px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+  .settings-box{flex-basis:100%;border:1px solid var(--panel-border);border-radius:6px;padding:8px 10px;background:#fff;font-size:12px}
+  .settings-title{font-weight:700;margin-bottom:4px;color:#30425c}
+  .param-input:disabled{background:#eef1f5;color:#8595ab}
+
+  /* ---- dialogs ---- */
+  .help-body :is(h1,h2,h3){color:var(--kblue-d)}
+  .config-win{max-width:720px}
+  .config-title{font-weight:700;margin-bottom:8px;color:var(--kblue-d)}
+  .config-text{width:100%;height:320px;font-family:ui-monospace,Menlo,monospace;font-size:12px;border:1px solid var(--panel-border);border-radius:6px;padding:8px}
+  .credits-body{display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
 </style>
 </head>
 <body>
@@ -567,6 +610,1240 @@ if (typeof module !== 'undefined') module.exports = { MT19937, VeryRandom, Fligh
 
 </script>
   <script>
+/*
+ * weeklystatus.js
+ *
+ * Faithful HTML5 Canvas port of the Java Swing class WeeklyStatusGraph
+ * ("Flight Status" tab -- "Weekly demand and sales overview") from the 2005
+ * INSEAD "Easy Profit v1.1" airline revenue-management simulator.
+ *
+ * Ported from src/WeeklyStatusGraph.java (ProGuard-obfuscated decompile).
+ * Rendered at scale 1 with no translation (the lens/shake zoom AffineTransform
+ * is identity at rest and is intentionally ignored). Interaction-only hover /
+ * drag decorations are omitted because their enabling booleans are false in a
+ * static render.
+ *
+ * Coordinates, colors, fonts, text strings and layout mirror the Java exactly.
+ * Loaded as a classic <script> global -- no module.exports.
+ */
+
+/* Java integer division truncates toward zero. */
+function _wsDiv(a, b) {
+  return Math.trunc(a / b);
+}
+
+/* format_int_thousands(n): integer with comma thousands separators; sign kept. */
+function _wsFmtThousands(n) {
+  n = Math.trunc(n);
+  var neg = n < 0;
+  var s = Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return neg ? '-' + s : s;
+}
+
+/* Approx of java.awt.getFontMetrics(font).getHeight() for a px size. */
+function _wsFontHeight(sizePx) {
+  return Math.round(sizePx * 1.15);
+}
+
+/*
+ * Replicates WeeklyStatusGraph.a(String,x,y,font,g,color,color2,alpha,outlined):
+ * draws `str` CENTERED at (x, y + fontHeight/2). When `outlined`, first lays a
+ * 1px halo of color2 (four +/-1 offset copies at 0.5*alpha), then the main text
+ * in `color` at 1.0*alpha.
+ */
+function _wsCenteredText(ctx, str, x, y, fontCss, sizePx, color, color2, alpha, outlined) {
+  var h = _wsFontHeight(sizePx);
+  var by = y + _wsDiv(h, 2);
+  ctx.font = fontCss;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  if (outlined && color2) {
+    ctx.globalAlpha = 0.5 * alpha;
+    ctx.fillStyle = color2;
+    ctx.fillText(str, x + 1, by + 1);
+    ctx.fillText(str, x + 1, by - 1);
+    ctx.fillText(str, x - 1, by + 1);
+    ctx.fillText(str, x - 1, by - 1);
+  }
+  ctx.globalAlpha = 1.0 * alpha;
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, by);
+  ctx.globalAlpha = 1.0;
+}
+
+function drawWeeklyStatus(ctx, W, H, sim, flightsLoaded, noWeeks, PREFS) {
+  PREFS = PREFS || {};
+  var div = _wsDiv;
+
+  /* --- palette (CSS) --- */
+  var ECONOMY_SOLD = 'rgb(0,102,255)';
+  var ECONOMY_DENIED = 'rgb(255,255,0)';
+  var FIRST_CLASS_SOLD = 'rgb(0,255,0)';
+  var FIRST_CLASS_DENIED = 'rgb(255,0,0)';
+  var EMPTY = 'rgb(255,255,255)';
+  var PROTECTED = 'rgb(204,0,102)';
+  var LIGHT_GRAY = 'rgb(192,192,192)';
+  var GRAY = 'rgb(128,128,128)';
+  var BLACK = 'rgb(0,0,0)';
+  var WHITE = 'rgb(255,255,255)';
+  var RED = 'rgb(255,0,0)';
+  /*
+   * Stand-in for the TexturePaint built from /images/dollars.jpg (a scan of
+   * dollar bills) used behind the revenue progress bar. The image is not part
+   * of this port, so a representative dollar-green is substituted.
+   */
+  var DOLLARS = 'rgb(126,148,92)';
+
+  /* Java Color.darker() = each channel * 0.7, floored. */
+  var ECONOMY_DENIED_DARK = 'rgb(178,178,0)';   /* yellow.darker()  */
+  var FIRST_CLASS_DENIED_DARK = 'rgb(178,0,0)'; /* red.darker()     */
+
+  var cy = Math.floor(H / 2);          /* this.c / 2             */
+  var halfRange = cy - 30 - 20;        /* this.c/2 - 30 - 20     */
+  var chartRight = W - 30 - 220;       /* this.b - 30 - 220      */
+  var barUnit = div(W - 60 - 220, sim.weeksToSell * 2 + 1); /* this.a() */
+
+  /* user_wants_to_change_protected_seats_at_end_of_flight: only true mid-drag. */
+  var uwc = false;
+
+  ctx.save();
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'butt';
+
+  /* =========================================================================
+   * e() + f(): background gradient
+   * ========================================================================= */
+  ctx.globalAlpha = 1.0;
+  ctx.fillStyle = WHITE;
+  ctx.fillRect(0, 0, W, H);
+  var bg = ctx.createLinearGradient(0, 0, 0, H);
+  if (PREFS.white_background) {
+    bg.addColorStop(0, WHITE);
+    bg.addColorStop(1, WHITE);
+  } else {
+    bg.addColorStop(0, WHITE);
+    bg.addColorStop(1, 'rgb(156,156,156)'); /* new Color(0xDFDFDF).darker() */
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(1, 1, W - 1, H - 1);
+
+  /* =========================================================================
+   * draw_image(1): main chart
+   * ========================================================================= */
+
+  /* axes */
+  ctx.strokeStyle = LIGHT_GRAY;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(30, 50); ctx.lineTo(chartRight, 50);               /* top axis   */
+  ctx.moveTo(30, H - 30 - 20); ctx.lineTo(chartRight, H - 30 - 20); /* bottom  */
+  ctx.stroke();
+
+  ctx.strokeStyle = BLACK;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(30, cy); ctx.lineTo(chartRight, cy);               /* centre     */
+  ctx.moveTo(30, 30); ctx.lineTo(30, H - 30);                   /* vertical   */
+  ctx.stroke();
+
+  /* capacity labels at the two axes */
+  _wsCenteredText(ctx, '' + sim.seats, 15, 45, 'bold 14px Arial', 14, ECONOMY_SOLD, WHITE, 1.0, true);
+  _wsCenteredText(ctx, '' + sim.seats, 15, H - 30 - 20 - 2, 'bold 14px Arial', 14, FIRST_CLASS_SOLD, BLACK, 1.0, true);
+
+  /* big faded "Leisure" / "Business" watermark */
+  var f2 = 0.02;
+  if (sim.currentWeek === sim.weeksToSell) f2 = 0.0;
+  if (noWeeks) f2 = 1.0;
+  var bigX = div(W - 220 - 30, 2) + 15;
+  _wsCenteredText(ctx, 'Leisure', bigX, Math.floor(H / 4), 'bold 80px Arial', 80, ECONOMY_SOLD, BLACK, f2, true);
+  _wsCenteredText(ctx, 'Business', bigX, H - Math.floor(H / 3), 'bold 80px Arial', 80, FIRST_CLASS_SOLD, BLACK, f2, true);
+
+  /* "Weeks" label on the centre line */
+  f2 = 1.0;
+  if (sim.currentWeek === sim.weeksToSell) f2 = 0.0;
+  if (noWeeks) f2 = 1.0;
+  _wsCenteredText(ctx, 'Weeks', W - 220 - 80 + 23, cy + 5, 'bold 12px Tahoma', 12, WHITE, BLACK, f2, true);
+
+  /* arrow heads (right of centre line, top & bottom of vertical axis) */
+  ctx.globalAlpha = 1.0;
+  ctx.strokeStyle = BLACK;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(chartRight - 8, cy - 3); ctx.lineTo(chartRight - 8, cy + 3);
+  ctx.moveTo(chartRight - 8, cy + 3); ctx.lineTo(chartRight, cy);
+  ctx.moveTo(chartRight, cy); ctx.lineTo(chartRight - 8, cy - 3);
+  ctx.moveTo(30, 30); ctx.lineTo(27, 38);
+  ctx.moveTo(27, 38); ctx.lineTo(33, 38);
+  ctx.moveTo(33, 38); ctx.lineTo(30, 30);
+  ctx.moveTo(30, H - 30); ctx.lineTo(27, H - 30 - 8);
+  ctx.moveTo(27, H - 30 - 8); ctx.lineTo(33, H - 30 - 8);
+  ctx.moveTo(33, H - 30 - 8); ctx.lineTo(30, H - 30);
+  ctx.stroke();
+
+  /* faint week ticks around the centre line */
+  ctx.globalAlpha = 0.1;
+  ctx.strokeStyle = BLACK;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (var t = 1; t <= sim.weeksToSell * 2; t++) {
+    ctx.moveTo(30 + barUnit * t, cy - 5);
+    ctx.lineTo(30 + barUnit * t, cy + 5);
+  }
+  ctx.stroke();
+
+  /* status panel background box + border */
+  ctx.globalAlpha = 0.1;
+  ctx.fillStyle = BLACK;
+  ctx.fillRect(chartRight, 30, 219, H - 60);
+  ctx.globalAlpha = 1.0;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = BLACK;
+  ctx.strokeRect(chartRight, 30, 219, H - 60);
+
+  /* ----- weekly bars ----- */
+  var soldOutWeek = -1;
+  if (!noWeeks) {
+    for (var w = 1; w <= sim.currentWeek; w++) {
+      var barX = (w - 1) * (barUnit * 2) + barUnit + 30;
+
+      var n4 = cy - div(sim.economySoldOnWeek[w] * halfRange, sim.seats);
+      if (soldOutWeek === -1 &&
+          sim.firstClassSoldOnWeek[w] - sim.firstClassRequestsOnWeek[w] < 0) {
+        soldOutWeek = w;
+      }
+
+      /* economy: empty backdrop, then sold (blue) from n4 down to centre */
+      ctx.globalAlpha = 1.0;
+      ctx.fillStyle = EMPTY;
+      ctx.fillRect(barX, n4, barUnit, halfRange);
+      ctx.fillStyle = ECONOMY_SOLD;
+      ctx.fillRect(barX, n4, barUnit, cy - n4);
+      ctx.strokeStyle = BLACK;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(barX, n4, barUnit, cy - n4);
+
+      /* economy denied (yellow) stacked above the sold bar */
+      var n8 = div((sim.economyRequestsOnWeek[w] - sim.economySoldOnWeek[w]) * halfRange, sim.seats);
+      if (n4 - n8 < 30) n8 = n4 - 30;
+      ctx.fillStyle = ECONOMY_DENIED;
+      ctx.fillRect(barX, n4 - n8, barUnit, n8);
+      ctx.strokeStyle = BLACK;
+      ctx.strokeRect(barX, n4 - n8, barUnit, n8);
+      if (n8 === n4 - 30) {
+        var gA = ctx.createLinearGradient(0, 30, 0, 50);
+        gA.addColorStop(0, ECONOMY_DENIED_DARK);
+        gA.addColorStop(1, ECONOMY_DENIED);
+        ctx.fillStyle = gA;
+        ctx.fillRect(barX + 1, 29, barUnit - 1, 21);
+      }
+
+      /* business sold (green) from centre down to n3 */
+      var n3 = cy + div(sim.firstClassSoldOnWeek[w] * halfRange, sim.seats);
+      ctx.fillStyle = FIRST_CLASS_SOLD;
+      ctx.fillRect(barX, cy, barUnit, n3 - cy);
+      ctx.strokeStyle = BLACK;
+      ctx.strokeRect(barX, cy, barUnit, n3 - cy);
+
+      /* business denied (red) stacked below the sold bar */
+      var n2 = div((sim.firstClassRequestsOnWeek[w] - sim.firstClassSoldOnWeek[w]) * halfRange, sim.seats);
+      if (n3 + n2 > H - 30) n2 = H - 30 - n3;
+      ctx.fillStyle = FIRST_CLASS_DENIED;
+      ctx.fillRect(barX, n3, barUnit, n2);
+      ctx.strokeStyle = BLACK;
+      ctx.strokeRect(barX, n3, barUnit, n2);
+      if (n2 === H - 30 - n3) {
+        var gB = ctx.createLinearGradient(0, H - 30 - 20, 0, H - 30 + 1);
+        gB.addColorStop(0, FIRST_CLASS_DENIED);
+        gB.addColorStop(1, FIRST_CLASS_DENIED_DARK);
+        ctx.fillStyle = gB;
+        ctx.fillRect(barX + 1, H - 30 - 20, barUnit - 1, 21);
+      }
+
+      /* 2px outline around the whole economy column */
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = BLACK;
+      ctx.strokeRect(barX, n4, barUnit, halfRange - 1);
+      ctx.lineWidth = 1;
+    }
+  }
+  if (noWeeks) soldOutWeek = -1;
+
+  /* ----- "next week to sell" highlight column ----- */
+  var hw = noWeeks ? 0 : sim.currentWeek;
+  if (hw !== sim.weeksToSell) {
+    var hx = hw * (barUnit * 2) + 30 + barUnit;
+    ctx.globalAlpha = 0.1;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = BLACK;
+    ctx.strokeRect(hx - 1, 29, barUnit, H - 60);
+    ctx.strokeRect(hx - 1, 31, barUnit, H - 60);
+    ctx.strokeRect(hx + 1, 29, barUnit, H - 60);
+    ctx.strokeRect(hx + 1, 31, barUnit, H - 60);
+    ctx.globalAlpha = 1.0;
+    ctx.strokeStyle = WHITE;
+    ctx.strokeRect(hx, 30, barUnit, H - 60);
+
+    var ord = '' + (hw + 1);
+    ord = (hw + 1 === 1) ? ord + 'st'
+        : (hw + 1 === 2) ? ord + 'nd'
+        : (hw + 1 === 3) ? ord + 'rd'
+        : ord + 'th';
+    ctx.font = 'bold 10px Tahoma';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    var ordX = hx + div(barUnit, 2);
+    var ordY = H - 15 - 10;
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = WHITE;
+    ctx.fillText(ord, ordX + 1, ordY + 1);
+    ctx.fillText(ord, ordX + 1, ordY - 1);
+    ctx.fillText(ord, ordX - 1, ordY + 1);
+    ctx.fillText(ord, ordX - 1, ordY - 1);
+    ctx.globalAlpha = 1.0;
+    ctx.fillStyle = BLACK;
+    ctx.fillText(ord, ordX, ordY);
+  }
+
+  /* =========================================================================
+   * d(): status / legend panel on the right
+   * ========================================================================= */
+  _wsDrawStatusPanel(ctx, W, H, sim, flightsLoaded, noWeeks, soldOutWeek, {
+    ECONOMY_SOLD: ECONOMY_SOLD, ECONOMY_DENIED: ECONOMY_DENIED,
+    FIRST_CLASS_SOLD: FIRST_CLASS_SOLD, FIRST_CLASS_DENIED: FIRST_CLASS_DENIED,
+    EMPTY: EMPTY, GRAY: GRAY, BLACK: BLACK, WHITE: WHITE, RED: RED, DOLLARS: DOLLARS
+  });
+
+  /* =========================================================================
+   * protected-seats line (drawn after the status panel), alpha 0.4
+   * ========================================================================= */
+  ctx.globalAlpha = 0.4;
+  ctx.strokeStyle = PROTECTED;
+  ctx.fillStyle = PROTECTED;
+  if (sim.challenge === 2) {
+    var px = -1, py = -1;
+    for (var pw = 1; pw <= sim.weeksToSell; pw++) {
+      var prot = (pw > sim.currentWeek) ? sim.protectedSeatsPerWeek[pw - 1] : sim.protectedSeatsOnWeek[pw];
+      var pcx = (pw - 1) * (barUnit * 2) + 30 + barUnit + div(barUnit, 2);
+      var pyy = cy - div((sim.seats - prot) * halfRange, sim.seats);
+      if (px === -1) px = pcx - barUnit - div(barUnit, 2);
+      if (py === -1) py = pyy;
+      ctx.lineWidth = (pw <= sim.currentWeek && !noWeeks && !uwc) ? 5.5 : 1;
+      ctx.strokeStyle = PROTECTED;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(pcx, pyy);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.fillRect(pcx - 3, pyy - 3, 6, 6);
+      ctx.strokeRect(pcx - 3, pyy - 3, 6, 6);
+      px = pcx;
+      py = pyy;
+    }
+    ctx.lineWidth = (sim.currentWeek >= sim.weeksToSell && !noWeeks && !uwc) ? 5.5 : 1;
+    ctx.strokeStyle = PROTECTED;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px + barUnit + div(barUnit, 2), py);
+    ctx.stroke();
+  } else {
+    ctx.lineWidth = (noWeeks || uwc) ? 1 : 5.5;
+    var fy = cy - div((sim.seats - sim.protectedSeats) * halfRange, sim.seats);
+    ctx.beginPath();
+    ctx.moveTo(30, fy);
+    ctx.lineTo(30 + W - 60 - 220 - 10, fy);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1.0;
+  ctx.lineWidth = 1;
+
+  /* outer frame */
+  ctx.strokeStyle = GRAY;
+  ctx.strokeRect(0, 0, W - 1, H - 1);
+
+  /* =========================================================================
+   * c(): title
+   * ========================================================================= */
+  ctx.globalAlpha = 1.0;
+  ctx.fillStyle = BLACK;
+  ctx.font = 'bold 12px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('Weekly demand and sales overview', 140, _wsFontHeight(12));
+
+  ctx.restore();
+}
+
+function _wsDrawStatusPanel(ctx, W, H, sim, flightsLoaded, noWeeks, soldOutWeek, C) {
+  var div = _wsDiv;
+
+  var base = W - 30 - 220;   /* n2 */
+  var es = 0, fs = 0, er = 0, fr = 0;
+  if (!noWeeks) {
+    es = sim.economySold;
+    fs = sim.firstClassSold;
+    er = sim.economyRequests;
+    fr = sim.firstClassRequests;
+  }
+
+  var n7 = base + 60 + 3;        /* economy-sold swatch x   */
+  var n8 = n7 + 44 + 6;          /* economy-denied swatch x */
+  var n9 = n7;                   /* business-sold swatch x  */
+  var n10 = n8;                  /* business-denied swatch x*/
+  var n11 = base + 110 - 22;     /* empty-seats swatch x    */
+
+  /* swatches */
+  ctx.globalAlpha = 1.0;
+  ctx.fillStyle = C.ECONOMY_SOLD;     ctx.fillRect(n7, 215, 44, 34);
+  ctx.fillStyle = C.ECONOMY_DENIED;   ctx.fillRect(n8, 215, 44, 34);
+  ctx.fillStyle = C.FIRST_CLASS_SOLD; ctx.fillRect(n9, 255, 44, 34);
+  ctx.fillStyle = C.FIRST_CLASS_DENIED; ctx.fillRect(n10, 255, 44, 34);
+  ctx.fillStyle = C.EMPTY;            ctx.fillRect(n11, 328, 44, 34);
+  ctx.strokeStyle = C.BLACK;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(n7, 215, 44, 34);
+  ctx.strokeRect(n8, 215, 44, 34);
+  ctx.strokeRect(n9, 255, 44, 34);
+  ctx.strokeRect(n10, 255, 44, 34);
+  ctx.strokeRect(n11, 328, 44, 34);
+
+  /* swatch labels (Arial bold 11) */
+  var n12 = n7 + 22;
+  var n13 = n8 + 22;
+  var nLeft = base + 30;         /* "Leisure" / "Business" label x */
+  var n15 = n11 + 22;
+  _wsCenteredText(ctx, 'Sold', n12 + 2, 203, 'bold 11px Arial', 11, C.BLACK, null, 1.0, false);
+  _wsCenteredText(ctx, 'Denied', n13 + 2, 203, 'bold 11px Arial', 11, C.BLACK, null, 1.0, false);
+  _wsCenteredText(ctx, 'Leisure', nLeft + 2, 232, 'bold 11px Arial', 11, C.BLACK, null, 1.0, false);
+  _wsCenteredText(ctx, 'Business', nLeft + 2, 272, 'bold 11px Arial', 11, C.BLACK, null, 1.0, false);
+  _wsCenteredText(ctx, 'Empty seats', n15 + 2, 316, 'bold 11px Arial', 11, C.BLACK, null, 1.0, false);
+
+  /* swatch counts (Tahoma bold 20, outlined) */
+  _wsCenteredText(ctx, '' + es, n7 + 22, 229, 'bold 20px Tahoma', 20, C.BLACK, C.WHITE, 1.0, true);
+  _wsCenteredText(ctx, '' + (er - es), n8 + 22, 229, 'bold 20px Tahoma', 20, C.BLACK, C.WHITE, 1.0, true);
+  _wsCenteredText(ctx, '' + fs, n9 + 22, 269, 'bold 20px Tahoma', 20, C.BLACK, C.WHITE, 1.0, true);
+  _wsCenteredText(ctx, '' + (fr - fs), n10 + 22, 269, 'bold 20px Tahoma', 20, C.BLACK, C.WHITE, 1.0, true);
+  _wsCenteredText(ctx, '' + (sim.seats - es - fs), n11 + 22, 342, 'bold 20px Tahoma', 20, C.BLACK, C.WHITE, 1.0, true);
+
+  /* flight number heading */
+  var flightFont = 'bold 20px Tahoma';
+  var flightSize = 20;
+  var n16 = flightsLoaded;
+  if (sim.currentWeek === sim.weeksToSell && !noWeeks) n16--;
+  var flightStr = (n16 === 0) ? 'First flight'
+                : (n16 === 1) ? 'Second flight'
+                : (n16 === 2) ? 'Third flight'
+                : 'Flight no.' + (n16 + 1);
+  if (sim.challenge === 2 && flightsLoaded === sim.flightsForDynamicPoisson) {
+    flightFont = 'bold 16px Tahoma';
+    flightSize = 16;
+    flightStr = 'All ' + sim.flightsForDynamicPoisson + ' flights are sold';
+  }
+  _wsCenteredText(ctx, flightStr, base + 110, 47, flightFont, flightSize, C.BLACK, null, 1.0, false);
+
+  /* week sub-heading (Tahoma bold 20, grey) */
+  var weekStr = noWeeks ? '' : 'Week ' + sim.currentWeek;
+  if (!(sim.challenge === 2 && flightsLoaded === sim.flightsForDynamicPoisson)) {
+    _wsCenteredText(ctx, weekStr, base + 110, 72, 'bold 20px Tahoma', 20, C.GRAY, null, 1.0, false);
+  }
+
+  /* pie clock */
+  if (!(sim.currentWeek <= 0 || noWeeks ||
+        (sim.challenge === 2 && flightsLoaded === sim.flightsForDynamicPoisson))) {
+    var n17 = div(-(sim.currentWeek * 360), sim.weeksToSell);
+    var n18 = base + 110;
+    var pieAlpha = (sim.currentWeek === sim.weeksToSell) ? 0.2 : 1.0;
+    var grad = ctx.createLinearGradient(n18, 415, n18 + 50, 465);
+    grad.addColorStop(0, C.GRAY);
+    grad.addColorStop(1, C.BLACK);
+
+    var startRad = -Math.PI / 2;                         /* Java 90 deg (top) */
+    var endRad = (-90 - n17) * Math.PI / 180;            /* clockwise sweep   */
+
+    ctx.globalAlpha = pieAlpha;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(n18, 415);
+    ctx.arc(n18, 415, 25, startRad, endRad, false);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.strokeStyle = C.GRAY;
+    ctx.beginPath();
+    ctx.arc(n18, 415, 25, startRad, endRad, false);
+    ctx.stroke();
+
+    if (sim.currentWeek !== sim.weeksToSell) {
+      ctx.beginPath();
+      ctx.moveTo(n18, 390);
+      ctx.lineTo(n18, 415);
+      var d2 = Math.PI * 2 * ((-90 - n17) / 360.0);
+      var n19 = Math.trunc(25 * Math.cos(d2));
+      var n20 = Math.trunc(25 * Math.sin(d2));
+      ctx.moveTo(n18, 415);
+      ctx.lineTo(n18 + n19, 415 + n20);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1.0;
+  }
+
+  /* rounded revenue box */
+  ctx.globalAlpha = 1.0;
+  ctx.strokeStyle = C.GRAY;
+  ctx.lineWidth = 1.5;
+  _wsRoundRect(ctx, base + 4, 111, 212, 64, 30);
+  ctx.stroke();
+
+  /* revenue / forgone / sold-out text (Arial bold 14) */
+  _wsCenteredText(ctx, 'Revenue: ' + _wsFmtThousands(sim.revenue),
+    base + 110, H - 30 - 60 - 315, 'bold 14px Arial', 14, C.BLACK, C.WHITE, 1.0, false);
+  if (sim.currentWeek === sim.weeksToSell && !noWeeks) {
+    _wsCenteredText(ctx, 'Forgone Revenue: ' + _wsFmtThousands(sim.loss),
+      base + 110, H - 30 - 40 - 315, 'bold 14px Arial', 14, C.BLACK, C.WHITE, 1.0, false);
+  }
+  if (soldOutWeek !== -1) {
+    _wsCenteredText(ctx, 'Sold out on week ' + soldOutWeek,
+      base + 110, H - 30 - 20 - 315, 'bold 14px Arial', 14, C.BLACK, C.WHITE, 1.0, false);
+  }
+
+  /* revenue / forgone progress bar (only at end of flight) */
+  if (sim.currentWeek === sim.weeksToSell && !noWeeks) {
+    var denom = sim.revenue + sim.loss;
+    var n21 = denom > 0 ? div(200 * sim.revenue, denom) : 0;
+    var barY = H - 30 - 103 + 70;
+    ctx.globalAlpha = 1.0;
+    ctx.fillStyle = C.DOLLARS;   /* placeholder for dollars.jpg TexturePaint */
+    ctx.fillRect(base + 10, barY, 200, 20);
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = C.RED;
+    ctx.fillRect(base + 10 + n21, barY, 200 - n21, 20);
+    ctx.globalAlpha = 1.0;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = C.BLACK;
+    ctx.strokeRect(base + 10 + n21, barY, 200 - n21, 20);
+    ctx.strokeRect(base + 10, barY, 200, 20);
+  }
+  ctx.globalAlpha = 1.0;
+  ctx.lineWidth = 1;
+}
+
+function _wsRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+/*
+ * Derived from WeeklyStatusGraph.shake_protected_seats: maps a mouse (x,y) to
+ * the per-week protected-seats drag target. Returns { week, protected } where
+ * `week` is the 1-based week column under the cursor and `protected` is the
+ * seat count implied by the cursor height. Returns null when the point is
+ * outside the chart drawing area.
+ */
+function weeklyStatusProtectedFromMouse(x, y, sim, W, H) {
+  var div = _wsDiv;
+  var cy = Math.floor(H / 2);
+  var chartRight = W - 30 - 220;
+
+  /* outside the chart (left/vertical axis at x=30, right edge at chartRight,
+   * economy band between the top axis y=50 and the centre line y=cy) */
+  if (x < 30 || x > chartRight || y < 50 || y > cy) return null;
+
+  var n4 = div(W - 60 - 220, sim.weeksToSell * 2 + 1);
+
+  var ny = y;
+  if (ny < 50) ny = 50;
+  if (ny > cy) ny = cy;
+  var nx = x;
+  if (nx < 0) nx = 0;
+  if (nx > chartRight) nx = chartRight;
+  nx -= 30;
+  ny -= 50;
+  var prot = div(ny * sim.seats, cy - 30 - 20);
+
+  var n5 = -5;
+  while (n5 < sim.weeksToSell - 1) {
+    if (nx >= div(n4 * (n5 * 4 + 1), 2) && nx < div(n4 * ((n5 + 1) * 4 + 1), 2)) break;
+    n5++;
+  }
+  n5 = n5 + 1; /* ++n5 -> this.g (week number) */
+
+  return { week: n5, protected: prot };
+}
+
+</script>
+  <script>
+// FlightResultsPanel -> HTML5 Canvas port ("Revenue per Flight" tab, Challenge 2).
+// Faithful re-implementation of FlightResultsPanel.draw() + level_lines() + scores().
+//
+// Obfuscated-field decoding used here (AffineTransform is IDENTITY at rest:
+// scale = 1, no translation -> drawn directly in logical pixels):
+//   this.h = W (width), this.i = H (height), this.f = n (flights),
+//   this.g = target (9000), dArray = per-flight revenue,
+//   int this.a = plot margin/spacing = 50 (hardcoded "+50" appears literally in
+//     level_lines: `drawLine(this.d+20, n, this.b+50, n)` == x goes to pw + 50 == W - m,
+//     which only closes to the right edge when m == 50; matches RevenueGraphPanel's
+//     spacing = 50),
+//   this.b = plot width  = W - 2*m,  this.c = plot height = H - 2*m,
+//   this.d = left offset = m,        this.e = top offset  = m,
+//   double this.a (axis math) = vmax = max(target, max(revenue)).
+//   Colors: a,b = white (bar fills), c = rgb(85,136,255) target blue,
+//           d = gray (128,128,128), e = black.
+//
+// Font quirk reproduced faithfully: grid-value labels and flight numbers are
+// MEASURED with the local `font` variable (bold 10px Arial, left unchanged after
+// line 158) but DRAWN with the then-current graphics font (plain 12px Arial set at
+// line 169). See mw()/gridDrawFont below.
+
+function drawFlightResults(ctx, W, H, nFlights, revenueArray, flightsLoaded, avgRevenue, target, myChallenge, PREFS) {
+  var T = Math.trunc;
+  var n = nFlights;
+  var g = target;
+  var m = 50; // plot margin / spacing (int this.a)
+  var dArray = revenueArray || [];
+  var avg = avgRevenue;
+  PREFS = PREFS || {};
+
+  // Colors
+  var COL_TARGET = 'rgb(85,136,255)';   // new Color(0x5588FF)
+  var COL_GRAY   = 'rgb(128,128,128)';  // Color.gray / Color.GRAY
+  var COL_BLACK  = 'rgb(0,0,0)';
+  var COL_WHITE  = 'rgb(255,255,255)';
+  var COL_GREEN_BANNER = 'rgb(0,255,0)'; // Color.GREEN (banner win)
+  var COL_RED    = 'rgb(255,0,0)';       // Color.red / Color.RED
+  var COL_POS    = 'rgb(0,170,0)';       // new Color(43520) == 0x00AA00
+
+  // Helpers -----------------------------------------------------------------
+  function fmtInt(x) { // format_int_thousands
+    x = Math.trunc(x);
+    var neg = x < 0;
+    var s = Math.abs(x).toString();
+    s = s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return neg ? '-' + s : s;
+  }
+  function fh(sizePx) { return Math.round(sizePx * 1.15); } // FontMetrics.getHeight()
+  function mw(font, s) { // stringWidth measured with the given font (int)
+    ctx.font = font;
+    return Math.round(ctx.measureText(s).width);
+  }
+  function line(x1, y1, x2, y2) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  function roundRectPath(x, y, w, h, arcW, arcH) {
+    var rx = arcW / 2, ry = arcH / 2; // Java arc diameters -> radii
+    if (rx > w / 2) rx = w / 2;
+    if (ry > h / 2) ry = h / 2;
+    ctx.beginPath();
+    ctx.moveTo(x + rx, y);
+    ctx.lineTo(x + w - rx, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + ry);
+    ctx.lineTo(x + w, y + h - ry);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rx, y + h);
+    ctx.lineTo(x + rx, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - ry);
+    ctx.lineTo(x, y + ry);
+    ctx.quadraticCurveTo(x, y, x + rx, y);
+    ctx.closePath();
+  }
+
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
+  ctx.globalAlpha = 1;
+
+  if (!(W > 0 && H > 0) || n < 1) { ctx.restore(); return; }
+
+  // Background gradient (white -> Color(0xDFDFDF).darker() == rgb(156,156,156)),
+  // or solid white when Preferences.white_background.
+  if (PREFS.white_background) {
+    ctx.fillStyle = COL_WHITE;
+  } else {
+    var grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, COL_WHITE);
+    grad.addColorStop(1, 'rgb(156,156,156)');
+    ctx.fillStyle = grad;
+  }
+  ctx.fillRect(0, 0, W, H);
+
+  // Border
+  ctx.strokeStyle = COL_BLACK;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.strokeRect(0, 0, W - 1, H - 1);
+
+  // ---- Banner (all flights done) or status line ----------------------------
+  if (flightsLoaded === n) {
+    var bStr, bCol;
+    if (avg > g) { bStr = 'YOU WIN!'; bCol = COL_GREEN_BANNER; }
+    else if (avg < g) { bStr = 'YOU LOOSE'; bCol = COL_RED; }
+    else { bStr = 'DRAW'; bCol = COL_GRAY; } // Color.GRAY
+    var bFont = 'bold 20px ARIAL';
+    var bSw = mw(bFont, bStr);
+    var bH = fh(20); // 23
+    ctx.font = bFont;
+    ctx.fillStyle = COL_BLACK;
+    ctx.fillText(bStr, T(W / 2) - T(bSw / 2) + 1, bH - 7 + 1);
+    ctx.fillStyle = bCol;
+    ctx.fillText(bStr, T(W / 2) - T(bSw / 2), bH - 7);
+  } else {
+    var sFont = 'bold 12px Dialog';
+    var sStr = (flightsLoaded === 0 ? 'No' : '' + flightsLoaded);
+    sStr += ' flight';
+    if (flightsLoaded > 1) sStr += 's';
+    sStr += ' sold, ' + (n - flightsLoaded) + ' remaining';
+    var sSw = mw(sFont, sStr);
+    ctx.font = sFont;
+    ctx.fillStyle = COL_BLACK;
+    ctx.fillText(sStr, T(W / 2) - T(sSw / 2), fh(12)); // 14
+  }
+
+  // ---- Axis labels + arrows (bold 10px Arial, solid 1px) --------------------
+  var axisFont = 'bold 10px Arial';
+  ctx.font = axisFont;
+  ctx.fillStyle = COL_BLACK;
+  ctx.fillText('Revenue', 14, 13);
+  var wFlight = mw(axisFont, 'Flight');
+  ctx.font = axisFont;
+  ctx.fillText('Flight', W - m - wFlight + 10, H - 19 - 14);
+
+  ctx.strokeStyle = COL_BLACK;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  line(7, 1, 7, 17);
+  line(7, 1, 4, 7);
+  line(7, 1, 10, 7);
+  line(W - m - 18, H - 15 - 14, W - m + 17, H - 15 - 14);
+  line(W - m + 17, H - 15 - 14, W - m + 17 - 6, H - 15 + 3 - 14);
+  line(W - m + 17, H - 15 - 14, W - m + 17 - 6, H - 15 - 3 - 14);
+
+  // ---- Plot geometry --------------------------------------------------------
+  var pw = W - m * 2;   // this.b
+  var ph = H - m * 2;   // this.c
+  var left = m;         // this.d
+  var top = m;          // this.e
+  var d2 = pw / n;      // bar-group spacing (double)
+
+  var vmax = g;         // double this.a
+  for (var k = 0; k < n; k++) {
+    if (k >= dArray.length) break;
+    if (vmax < dArray[k]) vmax = dArray[k];
+  }
+
+  // Fonts for value/number labels: MEASURE with bold 10px Arial, DRAW with 12px Arial.
+  var measureFont = 'bold 10px Arial';
+  var gridDrawFont = '12px Arial';
+
+  // ---- Horizontal grid lines + value labels (dashed gray) -------------------
+  var d3 = 0.0;
+  while (d3 <= vmax) {
+    var gy = ph - T(d3 * ph / vmax) + top;
+    ctx.strokeStyle = COL_GRAY;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 2]);
+    line(0, gy, W - m, gy);
+    var gStr = fmtInt(T(d3));
+    var gSw = mw(measureFont, gStr);
+    ctx.font = gridDrawFont;
+    ctx.fillStyle = COL_BLACK;
+    ctx.fillText(gStr, m - gSw - 4, gy - 1);
+    d3 += vmax / 5.0;
+  }
+
+  // ---- Vertical flight separators, base ticks, flight numbers ---------------
+  for (var i = 0; i < n; i++) {
+    var sx = T(i * (pw - d2) / n + left + d2);
+    ctx.strokeStyle = COL_GRAY;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 2]);
+    line(sx, top, sx, ph + top);
+
+    ctx.strokeStyle = COL_BLACK;
+    ctx.setLineDash([]);
+    line(sx + 1, ph + m + 2, sx, ph + m + 4 + 2);
+    line(sx, ph + m + 4 + 2, sx - 1, ph + m + 2);
+    line(sx + 1, ph + m + 2, sx - 1, ph + m + 2);
+
+    var fnStr = '' + (i + 1);
+    var fnSw = mw(measureFont, fnStr);
+    ctx.font = gridDrawFont;
+    ctx.fillStyle = COL_BLACK;
+    ctx.fillText(fnStr, sx - T(fnSw / 2), ph + m + 18);
+  }
+
+  // ---- Bars (white fill, black outline) -------------------------------------
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1;
+  for (var j = 0; j < n; j++) {
+    var x1 = T(j * (pw - d2) / n + left + d2 / 2.0);
+    var x2 = T((j + 1) * (pw - d2) / n + left + d2 / 2.0);
+    var bw = x2 - x1;
+    var d4 = (j >= dArray.length) ? 0.0 : dArray[j];
+    if (d4 !== 0.0) {
+      var by = ph - T(d4 * ph / vmax) + top;
+      var bh = ph - by + top;
+      ctx.strokeStyle = COL_BLACK;
+      ctx.strokeRect(x1, by, bw, bh);
+      ctx.fillStyle = COL_WHITE; // both above/below target use white
+      ctx.fillRect(x1 + 1, by + 1, bw - 1, bh - 1);
+    }
+  }
+
+  // ---- level_lines() --------------------------------------------------------
+  // Guard: this.b (empty flag) is false during a real draw, so only skip when
+  // no flights are loaded.
+  if (flightsLoaded !== 0) {
+    var nL = ph - T((g * ph) / vmax) + top;   // target-line y
+    var n2L = ph - T(avg * ph / vmax) + top;  // average-line y
+    if (nL === n2L) {
+      if (avg < g) nL -= 1;
+      if (avg > g) nL += 1;
+    }
+
+    // dashed blue target line (width 3, dash 6), full alpha
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = COL_TARGET;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 6]);
+    line(left + 20, nL, pw + 50, nL);
+
+    // average level: color by sign of (avg - target)
+    var d3b = avg - g;
+    var lCol = COL_RED;
+    if (d3b === 0.0) lCol = COL_GRAY;
+    if (d3b > 0.0) lCol = COL_POS;
+
+    // everything from here (bar, outline, bubble, bubble text) is at alpha 0.2
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.2;
+
+    ctx.fillStyle = lCol;
+    ctx.fillRect(left + 13, n2L - 1, pw - 3 - 15, 2);
+    ctx.strokeStyle = COL_BLACK;
+    ctx.strokeRect(left + 13, n2L - 1, pw - 3 - 15, 2);
+
+    var avgBubbleFont = '10px Tahoma';
+    var avgStr = 'average';
+    var an3 = mw(avgBubbleFont, avgStr);
+    var an4 = fh(10); // 12
+    ctx.fillStyle = lCol;
+    roundRectPath(14 + T(m / 2) - T((an3 + 10) / 2), 17 + n2L - an4 * 2 + 3, an3 + 10, an4, 10, 10);
+    ctx.fill();
+    ctx.strokeStyle = COL_BLACK;
+    roundRectPath(14 + T(m / 2) - T((an3 + 10) / 2), 17 + n2L - an4 * 2 + 3, an3 + 10, an4, 10, 10);
+    ctx.stroke();
+    ctx.fillStyle = COL_BLACK;
+    ctx.font = avgBubbleFont;
+    ctx.fillText(avgStr, 15 + T(m / 2) - T(an3 / 2), 8 + n2L - T(an4 / 2) + 1);
+
+    ctx.globalAlpha = 1;
+  }
+
+  // ---- scores() -------------------------------------------------------------
+  if (flightsLoaded !== 0) {
+    // White band behind the scores row (alpha 0.9)
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = COL_WHITE;
+    ctx.fillRect(0, H - m + 20 + 5, W, m - 20 - 4);
+    ctx.globalAlpha = 1.0;
+
+    ctx.strokeStyle = COL_BLACK;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
+    line(0, H - m + 20 + 5, W, H - m + 20 + 5);
+
+    var scFont = 'bold 12px Tahoma';
+    var scH = fh(12); // 14
+    var caStr = 'Current average= ' + fmtInt(avg);
+    ctx.font = scFont;
+    ctx.fillStyle = COL_BLACK;
+    ctx.fillText(caStr, 10, 5 + H - scH);
+
+    if (myChallenge === 2) {
+      var tgStr = 'Target= ' + fmtInt(g);
+      var tgW = mw(scFont, tgStr);
+      scH = fh(12); // 14
+      ctx.font = scFont;
+      ctx.fillStyle = COL_TARGET;
+      ctx.fillText(tgStr, W - tgW - 10, 5 + H - scH);
+
+      var scoreFont = 'bold 14px Tahoma';
+      var f2 = -100 + (100 * avg) / g;
+      var scCol = COL_RED;
+      if (f2 === 0.0) scCol = COL_GRAY;
+      if (f2 > 0.0) scCol = COL_POS;
+      var scStr = 'Your score: ';
+      if (f2 > 0.0) scStr += '+';
+      scStr += f2.toFixed(2) + '%';
+      var scW = mw(scoreFont, scStr);
+      var scoreH = fh(14); // 16
+
+      // shadow bubble (black, offset +1,+1) then colored bubble
+      ctx.fillStyle = COL_BLACK;
+      roundRectPath(T(W / 2) - T((scW + 10) / 2) + 1, 8 + H - scoreH * 2 + 3 + 1, scW + 10, scoreH, 10, 10);
+      ctx.fill();
+      ctx.fillStyle = scCol;
+      roundRectPath(T(W / 2) - T((scW + 10) / 2), 8 + H - scoreH * 2 + 3, scW + 10, scoreH, 10, 10);
+      ctx.fill();
+
+      // shadow text (black) then white text
+      ctx.font = scoreFont;
+      ctx.fillStyle = COL_BLACK;
+      ctx.fillText(scStr, T(W / 2) - T(scW / 2) + 1, 8 + H - scoreH + 1);
+      ctx.fillStyle = COL_WHITE;
+      ctx.fillText(scStr, T(W / 2) - T(scW / 2), 8 + H - scoreH);
+    }
+  }
+
+  ctx.restore();
+}
+
+</script>
+  <script>
+'use strict';
+
+/*
+ * Faithful port of INSEAD "Easy Profit v1.1" NValuesPanel (ProGuard-obfuscated Java).
+ *
+ * Renders at scale 1, no translation, directly onto the passed 2D context in
+ * logical pixels. Coordinates, colors, fonts and labels mirror the Java exactly.
+ *
+ * Java field disambiguation (duplicate obfuscated names):
+ *   this.a (int)          -> panel width  (W)
+ *   this.b (int)          -> panel height (H)
+ *   static Color a        -> Color.white  (single-series main line in plot())
+ *   static Color b        -> Color.black  (drop-shadow lines)
+ *   static int   c        -> 2            (shadow pixel offset)
+ *   static Color c        -> Color.gray   (grid/axis/tick/label color)  == rgb(128,128,128)
+ *
+ * Fonts: new Font("Arial",style,size) -> `${style==1?'bold ':''}${size}px Arial`.
+ *        FontMetrics height ~ Math.round(size*1.15).  Only the title uses getHeight().
+ */
+
+/* Java FontMetrics.stringWidth is an int; mimic with a rounded measureText. */
+function _tw(ctx, s) { return Math.round(ctx.measureText('' + s).width); }
+/* Java FontMetrics.getHeight() ~ round(size*1.15). */
+function _fh(size) { return Math.round(size * 1.15); }
+
+var _GRAY = 'rgb(128,128,128)';   // java.awt.Color.gray  (static Color c)
+var _BLACK = 'rgb(0,0,0)';        // java.awt.Color.black (static Color b)
+var _SHADOW = 2;                  // static int c
+
+/*
+ * twin_plot(double[] eco, Color ecoColor, double[] bus, Color busColor, int weeks)
+ * Demand-profile plot: two weekly series as per-segment round-capped lines over a
+ * dashed grid, each with a 1px/offset(2,2) black drop-shadow, a right-aligned Y axis
+ * (0, d3/3, 2d3/3, d3 -> 2 decimals) and week-number ticks (1..weeks) along the bottom.
+ */
+function drawNValues(ctx, W, H, ecoParams, ecoColor, busParams, busColor, weeks, PREFS) {
+  PREFS = PREFS || {};
+  if (W === 0 || H === 0) return;            // Java: if (this.a == 0 || this.b == 0) return;
+
+  var n = weeks;
+  var trunc = Math.trunc;                    // Java (int) cast truncates toward zero
+
+  ctx.save();
+
+  // --- Background gradient (white -> rgb(156,156,156), i.e. new Color(0xDFDFDF).darker())
+  //     Decompiled source literally shows new Color(0xDFDFDF) without .darker(); the
+  //     task specifies the darker end color rgb(156,156,156), which is used here.
+  if (PREFS.white_background) {
+    ctx.fillStyle = 'rgb(255,255,255)';
+  } else {
+    var grad = ctx.createLinearGradient(0, 0, 0, H);   // GradientPaint(0,0,...,0,this.b,...)
+    grad.addColorStop(0, 'rgb(255,255,255)');
+    grad.addColorStop(1, 'rgb(156,156,156)');
+    ctx.fillStyle = grad;
+  }
+  ctx.fillRect(0, 0, W, H);                   // fillRect(0,0,this.a,this.b)
+
+  // --- Border: Color.gray, drawRect(0,0,this.a-1,this.b-1)
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = _GRAY;
+  ctx.strokeRect(0, 0, W - 1, H - 1);
+
+  // --- Axis font: new Font("Arial",0,8)
+  var axisFont = '8px Arial';
+  ctx.font = axisFont;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';           // Java drawString y == baseline
+
+  var d2 = W / n;                            // double d2 = (double)this.a / (double)n
+  var n4 = W - 40;                           // int n4 = this.a - 40
+  var n5 = H - 40;                           // int n5 = this.b - 40
+
+  // --- Max value over BOTH series (Y scale)
+  var d3 = -2147483648.0;                     // double d3 = -2.147483648E9
+  for (var i = 0; i < n; i++) {
+    if (d3 < ecoParams[i]) d3 = ecoParams[i];
+    if (d3 < busParams[i]) d3 = busParams[i];
+  }
+
+  // Shared geometry
+  function xAt(idx) {                         // (int)(idx*(n4-d2)/n + 20 + d2)
+    return trunc(idx * (n4 - d2) / n + 20 + d2);
+  }
+  function yAt(v) {                           // n5 - (int)(v*n5/d3) + 20
+    return n5 - trunc(v * n5 / d3) + 20;
+  }
+
+  // Draw a series as individual round-capped segments (BasicStroke(3.0f, CAP_ROUND, JOIN_BEVEL)).
+  // Each drawLine is its own path so overlapping round caps form the per-week markers.
+  function series(data, color, dx, dy) {
+    ctx.setLineDash([]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';                    // cap == 1 (CAP_ROUND)
+    ctx.lineJoin = 'bevel';                   // join == 2 (JOIN_BEVEL)
+    var px = -1, py = -1;
+    for (var k = 0; k < n; k++) {
+      var x = xAt(k);
+      var y = yAt(data[k]);
+      if (py !== -1) {                        // Java: if (n8 != -1)
+        ctx.beginPath();
+        ctx.moveTo(px + dx, py + dy);
+        ctx.lineTo(x + dx, y + dy);
+        ctx.stroke();
+      }
+      px = x; py = y;
+    }
+  }
+
+  // --- Drop shadows (black, offset +2,+2): eco first, then bus
+  series(ecoParams, _BLACK, _SHADOW, _SHADOW);
+  series(busParams, _BLACK, _SHADOW, _SHADOW);
+
+  // --- Horizontal gridlines + right-aligned Y labels (dashed, gray)
+  ctx.setLineDash([2, 2]);                     // BasicStroke(1, CAP_BUTT, JOIN_MITER, 10, {2}, 0)
+  ctx.lineWidth = 1;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = _GRAY;
+  ctx.fillStyle = _GRAY;
+  ctx.font = axisFont;
+  var step = d3 / 3.0;
+  for (var d4 = 0.0; d4 <= d3; d4 += step) {
+    var gy = n5 - trunc(d4 * n5 / d3) + 20;
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(W, gy);                         // drawLine(0, n2, this.a, n2)
+    ctx.stroke();
+    var lbl = d4.toFixed(2);                   // a.format_float_2aftercomma((float)d4)
+    var lw = _tw(ctx, lbl);
+    ctx.fillText(lbl, 20 - lw - 4, gy - 1);    // drawString(s, 20 - stringWidth - 4, n2 - 1)
+    if (step <= 0) break;                      // guard: d3<=0 would otherwise never advance
+  }
+
+  // --- Week ticks: vertical dashed gridline, small down-triangle, centered week number
+  ctx.fillStyle = _GRAY;
+  for (var w = 0; w < n; w++) {
+    var x = xAt(w);
+    var x10 = trunc(w * (n4 - d2) / n + 20 + d2);  // identical expression -> bw == 0
+    var bw = x - x10;                              // n11 (always 0 in the original)
+    var half = trunc(bw / 2);
+
+    // vertical dashed gridline (dashed stroke), full plot height 20 .. n5+20
+    ctx.setLineDash([2, 2]);
+    ctx.lineWidth = 1;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+    ctx.strokeStyle = _GRAY;
+    ctx.beginPath();
+    ctx.moveTo(x + half, 20);
+    ctx.lineTo(x + half, n5 + 20);
+    ctx.stroke();
+
+    // down-pointing triangle tick just below the axis (solid stroke)
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(x + 1, n5 + 20 + 2);
+    ctx.lineTo(x + half, n5 + 20 + 4 + 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + half, n5 + 20 + 4 + 2);
+    ctx.lineTo(x + bw - 1, n5 + 20 + 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + 1, n5 + 20 + 2);
+    ctx.lineTo(x + bw - 1, n5 + 20 + 2);
+    ctx.stroke();
+
+    // week number (1..weeks), centered on the tick
+    var wl = '' + (w + 1);
+    var wlw = _tw(ctx, wl);
+    ctx.fillText(wl, x - trunc(wlw / 2) + half, n5 + 20 + 18);
+  }
+
+  // --- Main series, drawn over the grid, in their colors (no shadow offset)
+  series(ecoParams, ecoColor, 0, 0);
+  series(busParams, busColor, 0, 0);
+
+  // --- Title: new Font("Arial",1,10), black, centered, baseline at getHeight()
+  var titleFont = 'bold 10px Arial';
+  ctx.font = titleFont;
+  ctx.fillStyle = _BLACK;
+  ctx.setLineDash([]);
+  var title = 'Customer Demand Rate';
+  var tW = _tw(ctx, title);
+  ctx.fillText(title, trunc(W / 2) - trunc(tW / 2), _fh(10));
+
+  ctx.restore();
+}
+
+/*
+ * empty_graph(): idle state. Solid rgb(220,220,220) fill with a 1px gray border.
+ * (Java empty_graph ignores any preference; kept faithful.)
+ */
+function drawNValuesEmpty(ctx, W, H, PREFS) {
+  if (W === 0 || H === 0) return;            // Java: if (this.a == 0 || this.b == 0) return;
+  ctx.save();
+  ctx.fillStyle = 'rgb(220,220,220)';        // new Color(220,220,220)
+  ctx.fillRect(0, 0, W, H);
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = _GRAY;                   // Color.gray
+  ctx.strokeRect(0, 0, W - 1, H - 1);        // drawRect(0,0,this.a-1,this.b-1)
+  ctx.restore();
+}
+
+/*
+ * plot(int n, double[] data): single-series mode (plot_list -> plot, n == data.length).
+ * Background gradient rgb(170,204,255) -> white (new Color(0xAACCFF) top, white bottom),
+ * black border, black drop-shadow, gray dashed grid with raw-number Y labels, white main
+ * line (static Color a). BasicStroke(4.0f, CAP_ROUND, JOIN_BEVEL) for the data lines.
+ * No title. (Included because the task asked for it; not part of the Parameters-tab contract.)
+ */
+function drawNValuesSingle(ctx, W, H, data) {
+  if (W === 0 || H === 0) return;
+  var n = data.length;
+  var trunc = Math.trunc;
+
+  ctx.save();
+
+  // Background: GradientPaint(0,0, new Color(0xAACCFF), 0, this.b, Color.white)
+  var grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, 'rgb(170,204,255)');
+  grad.addColorStop(1, 'rgb(255,255,255)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Border: black
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = _BLACK;
+  ctx.strokeRect(0, 0, W - 1, H - 1);
+
+  var axisFont = '8px Arial';
+  ctx.font = axisFont;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  var d2 = W / n;
+  var n4 = W - 40;
+  var n5 = H - 40;
+
+  var d3 = -2147483648.0;
+  for (var i = 0; i < n; i++) if (d3 < data[i]) d3 = data[i];
+
+  function xAt(idx) { return trunc(idx * (n4 - d2) / n + 20 + d2); }
+  function yAt(v) { return n5 - trunc(v * n5 / d3) + 20; }
+
+  function series(color, dx, dy) {
+    ctx.setLineDash([]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;                        // BasicStroke(4.0f, CAP_ROUND, JOIN_BEVEL)
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'bevel';
+    var px = -1, py = -1;
+    for (var k = 0; k < n; k++) {
+      var x = xAt(k), y = yAt(data[k]);
+      if (py !== -1) {
+        ctx.beginPath();
+        ctx.moveTo(px + dx, py + dy);
+        ctx.lineTo(x + dx, y + dy);
+        ctx.stroke();
+      }
+      px = x; py = y;
+    }
+  }
+
+  // Drop shadow (black, +2,+2)
+  series(_BLACK, _SHADOW, _SHADOW);
+
+  // Horizontal gridlines + raw Y labels (dashed, gray)
+  ctx.setLineDash([2, 2]);
+  ctx.lineWidth = 1;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = _GRAY;
+  ctx.fillStyle = _GRAY;
+  ctx.font = axisFont;
+  var step = d3 / 3.0;
+  for (var d4 = 0.0; d4 <= d3; d4 += step) {
+    var gy = n5 - trunc(d4 * n5 / d3) + 20;
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(W, gy);
+    ctx.stroke();
+    var lbl = '' + d4;                        // plot() uses raw ("" + d4), not 2 decimals
+    ctx.fillText(lbl, 20 - _tw(ctx, lbl) - 4, gy - 1);
+    if (step <= 0) break;
+  }
+
+  // Week ticks
+  ctx.fillStyle = _GRAY;
+  for (var w = 0; w < n; w++) {
+    var x = xAt(w);
+    var bw = x - trunc(w * (n4 - d2) / n + 20 + d2);  // 0
+    var half = trunc(bw / 2);
+
+    ctx.setLineDash([2, 2]);
+    ctx.lineWidth = 1;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+    ctx.strokeStyle = _GRAY;
+    ctx.beginPath();
+    ctx.moveTo(x + half, 20);
+    ctx.lineTo(x + half, n5 + 20);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x + 1, n5 + 20 + 2); ctx.lineTo(x + half, n5 + 20 + 4 + 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + half, n5 + 20 + 4 + 2); ctx.lineTo(x + bw - 1, n5 + 20 + 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 1, n5 + 20 + 2); ctx.lineTo(x + bw - 1, n5 + 20 + 2); ctx.stroke();
+
+    var wl = '' + (w + 1);
+    ctx.fillText(wl, x - trunc(_tw(ctx, wl) / 2) + half, n5 + 20 + 18);
+  }
+
+  // Main line: static Color a == Color.white
+  series('rgb(255,255,255)', 0, 0);
+
+  ctx.restore();
+}
+
+</script>
+  <script>
 /* =====================================================================
  * Easy Profit (web) — UI controller + canvas renderers.
  * Ports RevenueGraphPanel / PlanePanel / layout from the original Java.
@@ -602,6 +1879,11 @@ const PREFS = {
 const CHALLENGE_NAMES = ['', 'Static Booking Limit Challenge',
   'Dynamic & Multiple Booking Limits Challenge', 'Sensitivity Analysis'];
 const REVENUE_TO_BEAT = 9000;
+// "SUPER USER MODE ACTIVATED" (ConfigurationProf.txt) gates Memory + Edit Configuration.
+// Default to the professor/super-user config so all features are available.
+let SUPER_USER = true;
+// Memory tab + Memory Graph exist only in super-user mode and only when challenge != 2
+function memoryEnabled() { return SUPER_USER && S.challenge !== 2; }
 
 const S = {
   screen: 'chooser', challenge: 1, sim: null,
@@ -613,11 +1895,19 @@ const S = {
 };
 
 /* seed memory slots with the original shipped Memory_1/2/3 data */
+const MEM_KEY = 'easyprofit.memory.';
 function seedMemories() {
   for (let i = 1; i <= 3; i++) {
+    // prefer a browser-persisted save; fall back to the original shipped Memory_i.txt
+    let loaded = null;
+    try { const raw = localStorage.getItem(MEM_KEY + i); if (raw) loaded = JSON.parse(raw); } catch (e) {}
+    if (loaded && loaded.rows) { S.memories[i - 1] = loaded; continue; }
     const m = GAME_DATA['memory' + i];
     if (m && m.rows && m.rows.length) S.memories[i - 1] = { comment: m.comment, rows: m.rows };
   }
+}
+function persistMemory(i) {
+  try { localStorage.setItem(MEM_KEY + i, JSON.stringify(S.memories[i - 1])); } catch (e) {}
 }
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -628,16 +1918,28 @@ const fmtThousands = n => { const s = Math.abs(n).toString(); let o = ''; for (l
 function renderChooser() {
   const root = $('#app'); root.innerHTML = '';
   const wrap = el('div', 'chooser');
+
+  // menu bar (File: Edit Configuration / Set random seed ; About: Credits / Welcome)
+  const menu = el('div', 'chooser-menu');
+  const mkMenuBtn = (label, icon, fn) => { const b = el('button', 'chooser-menubtn', (icon ? `<img src="${ASSETS[icon]}">` : '') + label); b.onclick = fn; return b; };
+  menu.appendChild(mkMenuBtn('Set random seed', 'random_seed.png', setRandomSeed));
+  menu.appendChild(mkMenuBtn('Edit Configuration', 'config.png', showConfigEditor));
+  menu.appendChild(mkMenuBtn('Credits', 'world.png', showCredits));
+  menu.appendChild(mkMenuBtn('Welcome', 'help.gif', () => showHelpHtml(GAME_DATA.help.welcome, 'Welcome')));
+  wrap.appendChild(menu);
+
   wrap.appendChild(el('img', 'splash', '')).src = ASSETS['EasyProfit_Reloaded.png'];
-  const sub = el('div', 'chooser-sub', 'A Revenue Management Pilot');
-  wrap.appendChild(sub);
+  wrap.appendChild(el('div', 'chooser-sub', 'A Revenue Management Pilot'));
+  wrap.appendChild(el('div', 'chooser-title', '*** Please choose a Challenge ***'));
+
   const row = el('div', 'challenge-row');
   for (let c = 1; c <= 3; c++) {
-    const card = el('div', 'challenge-card');
-    const img = el('img', 'challenge-btn'); img.src = ASSETS[`challenge_${c}_white_nico.png`];
-    img.onmouseenter = () => img.src = ASSETS[`challenge_${c}_black_niko.png`];
-    img.onmouseleave = () => img.src = ASSETS[`challenge_${c}_white_nico.png`];
-    img.onclick = () => startChallenge(c);
+    const card = el('div', 'challenge-card');          // whole card is clickable
+    // original: default icon = *_black_niko, rollover icon = *_white_nico
+    const img = el('img', 'challenge-btn'); img.src = ASSETS[`challenge_${c}_black_niko.png`];
+    card.onmouseenter = () => { img.src = ASSETS[`challenge_${c}_white_nico.png`]; card.classList.add('hover'); };
+    card.onmouseleave = () => { img.src = ASSETS[`challenge_${c}_black_niko.png`]; card.classList.remove('hover'); };
+    card.onclick = () => startChallenge(c);
     card.appendChild(img);
     card.appendChild(el('div', 'challenge-name', CHALLENGE_NAMES[c]));
     const desc = ['', 'Set one booking limit for the whole sales horizon and maximize revenue.',
@@ -647,10 +1949,39 @@ function renderChooser() {
     row.appendChild(card);
   }
   wrap.appendChild(row);
-  const foot = el('div', 'chooser-foot',
-    'Easy Profit v1.1 &nbsp;·&nbsp; © 2005 Marcello Vena &amp; Vincenzo Carabillò (INSEAD) &nbsp;·&nbsp; web port');
-  wrap.appendChild(foot);
+
+  wrap.appendChild(el('div', 'chooser-seed', seedLabel()));
+  wrap.appendChild(el('div', 'chooser-foot',
+    'Easy Profit v1.1 &nbsp;·&nbsp; © 2005 Marcello Vena &amp; Vincenzo Carabillò (INSEAD) &nbsp;·&nbsp; web port'));
   root.appendChild(wrap);
+}
+
+/* ---- seed (mirrors ChallengeChooser "Set random seed" via java.util.Random) ---- */
+const DEFAULT_SEEDS = [291, 564, 837, 1110, 1383, 1656, 1929];
+S.seedMaster = null; // null = original fixed seeds
+function seedLabel() {
+  return S.seedMaster == null
+    ? 'Seed: default (fixed) — runs are reproducible. "Set random seed" to randomize.'
+    : `Seed: ${S.seedMaster} (custom)`;
+}
+// java.util.Random (48-bit LCG) so a given master reproduces the Java-derived seeds exactly
+class JavaRandom {
+  constructor(seed) { this.seed = (BigInt(seed) ^ 0x5DEECE66Dn) & ((1n << 48n) - 1n); }
+  next(bits) { this.seed = (this.seed * 0x5DEECE66Dn + 0xBn) & ((1n << 48n) - 1n); return Number(BigInt.asIntN(32, this.seed >> BigInt(48 - bits))); }
+  // low 32 bits of nextLong() (which is what MT init_by_array actually uses after masking)
+  nextLongLow32() { this.next(32); const lo = this.next(32); return lo >>> 0; }
+}
+function applySeeds() {
+  if (S.seedMaster == null) { VeryRandom.SEEDS = DEFAULT_SEEDS.slice(); return; }
+  const r = new JavaRandom(S.seedMaster);
+  VeryRandom.SEEDS = [0, 0, 0, 0, 0, 0, 0].map(() => r.nextLongLow32());
+}
+function setRandomSeed() {
+  // original uses new Random().nextLong() as the master; pick a random 53-bit master here
+  S.seedMaster = Math.floor(Math.random() * 9007199254740991);
+  applySeeds();
+  if (S.sim) { S.sim.resetSimulation(); S.sim.totalFlights = 0; S.ranSweep = false; }
+  if (S.screen === 'sim') renderSimulator(); else renderChooser();
 }
 
 /* ===================== START A CHALLENGE ===================== */
@@ -688,6 +2019,9 @@ function renderSimulator() {
   header.appendChild(hbtns);
   shell.appendChild(header);
 
+  // menu bar (File / Graph style / Spread / Help)
+  shell.appendChild(buildMenuBar());
+
   // top control tabs
   shell.appendChild(buildTopTabs());
   // bottom content tabs
@@ -709,9 +2043,9 @@ function tabBar(tabs, active, onClick) {
 
 function buildTopTabs() {
   const box = el('div', 'panel top-panel');
-  const tabs = [{ id: 'run', label: 'Run' }];
-  if (S.challenge === 3) tabs.push({ id: 'params', label: 'Parameters' });
-  tabs.push({ id: 'memory', label: 'Memory' });
+  const tabs = [{ id: 'run', label: 'Run' }, { id: 'params', label: 'Parameters' }];
+  if (memoryEnabled()) tabs.push({ id: 'memory', label: 'Memory' });
+  if (S.topTab === 'memory' && !memoryEnabled()) S.topTab = 'run';
   box.appendChild(tabBar(tabs, S.topTab, id => { S.topTab = id; renderSimulator(); }));
   const body = el('div', 'tab-body top-body');
   if (S.topTab === 'run') body.appendChild(buildRunPanel());
@@ -722,61 +2056,96 @@ function buildTopTabs() {
 }
 
 function buildRunPanel() {
+  // Mirrors the original Run tab: buttons on the left, the wide plane on the right.
   const p = el('div', 'run-panel');
+  const left = el('div', 'run-left');
 
-  // run buttons
+  // run buttons (One week / One flight / 100x Flights / Restart Challenge)
   const btns = el('div', 'run-btns');
   const bWeek = el('button', 'btn-run btn-week', 'One<br>week');
   const bFlight = el('button', 'btn-run', 'One flight');
   const b100 = el('button', 'btn-run', '100× Flights<br><span class="sub">(sweep all limits)</span>');
   bWeek.onclick = doOneWeek; bFlight.onclick = doOneFlight; b100.onclick = doSweep;
-  btns.appendChild(bWeek); const col = el('div', 'run-btncol'); col.appendChild(bFlight); col.appendChild(b100); btns.appendChild(col);
-  p.appendChild(btns);
+  btns.appendChild(bWeek);
+  const col = el('div', 'run-btncol'); col.appendChild(bFlight); col.appendChild(b100); btns.appendChild(col);
+  left.appendChild(btns);
 
-  // booking-limit control
+  // booking-limit control (web convenience; sets protected seats, as dragging the magenta line does)
   const ctl = el('div', 'bl-ctl');
   if (S.challenge === 2) {
-    ctl.appendChild(el('div', 'bl-label', 'Leisure booking limit is set per week — use the Weekly Status tab.'));
+    ctl.appendChild(el('div', 'bl-label', 'Leisure booking limit — revise it per week on the Flight Status tab.'));
   } else {
     ctl.appendChild(el('div', 'bl-label', 'Leisure booking limit'));
     const row = el('div', 'bl-row');
     const slider = el('input'); slider.type = 'range'; slider.min = 0; slider.max = sim().seats; slider.value = S.bookingLimit;
     const num = el('input', 'bl-num'); num.type = 'number'; num.min = 0; num.max = sim().seats; num.value = S.bookingLimit;
-    const sync = v => { v = Math.max(0, Math.min(sim().seats, parseInt(v) || 0)); S.bookingLimit = v; slider.value = v; num.value = v; sim().protectedSeats = sim().seats - v; $('#bl-prot').textContent = sim().protectedSeats; };
+    const sync = v => { v = Math.max(0, Math.min(sim().seats, parseInt(v) || 0)); S.bookingLimit = v; slider.value = v; num.value = v; sim().protectedSeats = sim().seats - v; const b = $('#bl-prot'); if (b) b.textContent = sim().protectedSeats; };
     slider.oninput = () => sync(slider.value); num.oninput = () => sync(num.value);
     row.appendChild(slider); row.appendChild(num);
     ctl.appendChild(row);
     ctl.appendChild(el('div', 'bl-prot', `Protected (business) seats: <b id="bl-prot">${sim().seats - S.bookingLimit}</b>`));
   }
-  p.appendChild(ctl);
+  left.appendChild(ctl);
 
-  // reset
-  const reset = el('button', 'btn-plain btn-reset', 'Reset simulation');
-  reset.onclick = () => { sim().resetSimulation(); sim().totalFlights = 0; S.ranSweep = false; refreshAll(); };
-  p.appendChild(reset);
+  const restart = el('button', 'btn-plain btn-restart', '↻ Restart Challenge');
+  restart.onclick = doRestartChallenge;
+  left.appendChild(restart);
+  p.appendChild(left);
+
+  // right: the wide plane (original PlanePanel lives in the Run tab)
+  const right = el('div', 'run-plane');
+  const planeCv = el('canvas', 'plane-canvas'); planeCv.id = 'plane-cv';
+  right.appendChild(planeCv);
+  const lg = el('div', 'legend');
+  lg.innerHTML =
+    `<span class="dot" style="background:${PREFS.economy_sold_color}"></span>Leisure sold` +
+    `<span class="dot" style="background:${PREFS.first_class_sold_color}"></span>Business sold` +
+    `<span class="dot" style="background:${PREFS.empty_color};border:1px solid #777"></span>Empty` +
+    `<span class="dot" style="background:${PREFS.protected_seats_color}"></span>Protected zone`;
+  right.appendChild(lg);
+  p.appendChild(right);
 
   return p;
+}
+
+function doRestartChallenge() {
+  sim().resetSimulation();
+  sim().totalFlights = 0;
+  S.ranSweep = false;
+  S.perWeekLimit = new Array(sim().weeksToSell).fill(S.bookingLimit);
+  refreshAll();
 }
 
 function buildParamsPanel() {
   const s = sim();
   const p = el('div', 'params-panel');
+
+  // left: demand-profile plot (NValuesPanel.twin_plot of the weekly parameters)
+  const plot = el('div', 'nvalues-host');
+  const cv = el('canvas', 'graph-canvas'); cv.id = 'graph-nvalues';
+  plot.appendChild(cv);
+  p.appendChild(plot);
+
+  // right: editable parameters (challenge 3 lets you change means / std devs / prices)
+  const ctr = el('div', 'params-controls');
   const mk = (label, val, set) => {
     const row = el('div', 'param-row');
     row.appendChild(el('label', 'param-label', label));
-    const inp = el('input', 'param-input'); inp.type = 'number'; inp.value = val;
-    inp.onchange = () => { set(parseFloat(inp.value) || 0); s.resetSimulation(); S.ranSweep = false; refreshAll(); };
+    const inp = el('input', 'param-input'); inp.type = 'number'; inp.value = val; inp.disabled = (S.challenge !== 3);
+    inp.onchange = () => { set(parseFloat(inp.value) || 0); s.resetSimulation(); s.totalFlights = 0; S.ranSweep = false; refreshAll(); };
     row.appendChild(inp); return row;
   };
   const colE = el('div', 'param-col'); colE.appendChild(el('div', 'param-head', 'Leisure (economy)'));
-  colE.appendChild(mk('Demand mean', s.economyMean, v => s.economyMean = v));
-  colE.appendChild(mk('Demand std. dev.', s.economyStdDev, v => s.economyStdDev = v));
+  if (S.challenge === 3) { colE.appendChild(mk('Demand mean', s.economyMean, v => s.economyMean = v)); colE.appendChild(mk('Demand std. dev.', s.economyStdDev, v => s.economyStdDev = v)); }
   colE.appendChild(mk('Ticket price', s.economyCost, v => s.economyCost = v));
   const colB = el('div', 'param-col'); colB.appendChild(el('div', 'param-head', 'Business (first class)'));
-  colB.appendChild(mk('Demand mean', s.firstClassMean, v => s.firstClassMean = v));
-  colB.appendChild(mk('Demand std. dev.', s.firstClassStdDev, v => s.firstClassStdDev = v));
+  if (S.challenge === 3) { colB.appendChild(mk('Demand mean', s.firstClassMean, v => s.firstClassMean = v)); colB.appendChild(mk('Demand std. dev.', s.firstClassStdDev, v => s.firstClassStdDev = v)); }
   colB.appendChild(mk('Ticket price', s.firstClassCost, v => s.firstClassCost = v));
-  p.appendChild(colE); p.appendChild(colB);
+  ctr.appendChild(colE); ctr.appendChild(colB);
+  const settings = el('div', 'settings-box');
+  settings.innerHTML = `<div class="settings-title">Settings</div><div>Cabin capacity ${s.seats} seats</div><div>Selling horizon ${s.weeksToSell} weeks</div>`;
+  ctr.appendChild(settings);
+  p.appendChild(ctr);
   return p;
 }
 
@@ -802,10 +2171,11 @@ function buildContentTabs() {
   const tabs = [{ id: 'flight', label: 'Flight Status' }];
   if (S.challenge === 2) tabs.push({ id: 'perflight', label: 'Revenue per Flight' });
   else tabs.push({ id: 'revenue', label: 'Revenue Report' });
-  tabs.push({ id: 'memgraph', label: 'Memory Graph' });
+  if (memoryEnabled()) tabs.push({ id: 'memgraph', label: 'Memory Graph' });
+  if ((S.tab === 'memgraph' && !memoryEnabled()) || (S.tab === 'perflight' && S.challenge !== 2) || (S.tab === 'revenue' && S.challenge === 2)) S.tab = 'flight';
   box.appendChild(tabBar(tabs, S.tab, id => { S.tab = id; renderSimulator(); }));
   const body = el('div', 'tab-body content-body');
-  if (S.tab === 'flight') body.appendChild(buildFlightStatus());
+  if (S.tab === 'flight') body.appendChild(buildCanvasHost('weekly'));
   else if (S.tab === 'revenue') body.appendChild(buildCanvasHost('revenue'));
   else if (S.tab === 'perflight') body.appendChild(buildCanvasHost('perflight'));
   else body.appendChild(buildCanvasHost('memgraph'));
@@ -820,55 +2190,38 @@ function buildCanvasHost(kind) {
   return host;
 }
 
-function buildFlightStatus() {
-  const wrap = el('div', 'flight-status');
-  // left: plane
-  const left = el('div', 'fs-left');
-  const planeCv = el('canvas', 'plane-canvas'); planeCv.id = 'plane-cv';
-  left.appendChild(planeCv);
-  // legend
-  const lg = el('div', 'legend');
-  lg.innerHTML =
-    `<span class="dot" style="background:${PREFS.economy_sold_color}"></span>Leisure sold` +
-    `<span class="dot" style="background:${PREFS.first_class_sold_color}"></span>Business sold` +
-    `<span class="dot" style="background:${PREFS.empty_color};border:1px solid #777"></span>Empty` +
-    `<span class="dot" style="background:${PREFS.protected_seats_color}"></span>Protected zone`;
-  left.appendChild(lg);
-  wrap.appendChild(left);
-  // right: weekly status readout
-  const right = el('div', 'fs-right');
-  right.id = 'fs-right';
-  wrap.appendChild(right);
-  return wrap;
-}
-
 /* ===================== ACTIONS ===================== */
 function sim() { return S.sim; }
 
+// challenge 2 is limited to flights_for_dynamic_poisson (20) flights (FlightLog.MAX_FLIGHTS)
+function ch2Done() { return S.challenge === 2 && FlightLog.flightsLoaded >= sim().flightsForDynamicPoisson; }
+function ch2CapHit() { if (ch2Done()) { alert('Maximum number of flights ' + sim().flightsForDynamicPoisson + ' reached!'); return true; } return false; }
+
 function doOneWeek() {
+  if (ch2CapHit()) return;
   const s = sim();
   if (S.challenge === 2) s.protectedSeatsPerWeek = S.perWeekLimit.map(bl => s.seats - bl);
   else s.protectedSeats = s.seats - S.bookingLimit;
   s.oneStep();
   S.tab = 'flight';
-  refreshAll();
+  renderSimulator();
 }
 function doOneFlight() {
+  if (ch2CapHit()) return;
   const s = sim();
   if (S.challenge === 2) s.protectedSeatsPerWeek = S.perWeekLimit.map(bl => s.seats - bl);
   else s.protectedSeats = s.seats - S.bookingLimit;
   s.flight();
-  refreshAll();
+  renderSimulator();
 }
 function doSweep() {
+  if (ch2CapHit()) return;
   const s = sim();
   const title = $('.sim-challenge'); const old = title ? title.textContent : '';
-  if (title) title.textContent = '*** PLEASE WAIT — sweeping booking limits ***';
+  if (title) title.textContent = '*** PLEASE WAIT ***';
   setTimeout(() => {
-    s.resetSimulation();
-    s.kSpan(100);
+    s.kSpan(100);                 // original K_span APPENDS to the log (no reset, no tab switch)
     S.ranSweep = true;
-    S.tab = 'revenue';
     if (title) title.textContent = old;
     renderSimulator();
   }, 20);
@@ -884,22 +2237,75 @@ function saveMemory(i) {
   }
   const comment = prompt('Comment for Memory ' + i + ':', 'Saved ' + new Date().toLocaleString());
   S.memories[i - 1] = { comment: comment || 'Saved curve', rows };
+  persistMemory(i);
   renderSimulator();
 }
 
 /* ===================== REFRESH / RENDER ===================== */
 function refreshAll() {
-  if (S.tab === 'flight') { drawPlane(); drawWeeklyStatus(); }
+  // top control-tab canvases
+  if (S.topTab === 'run') drawPlane();
+  else if (S.topTab === 'params') drawNValuesWrap();
+  // bottom content-tab canvases
+  if (S.tab === 'flight') drawWeeklyWrap();
   else if (S.tab === 'revenue') drawRevenueGraph($('#graph-revenue'));
   else if (S.tab === 'memgraph') drawMemoryGraph($('#graph-memgraph'));
-  else if (S.tab === 'perflight') drawPerFlight($('#graph-perflight'));
+  else if (S.tab === 'perflight') drawFlightResultsWrap();
 }
+
+function noWeeksNow() { return sim().currentWeek === 0; }
 
 /* sizing helper for hi-dpi canvases */
 function fitCanvas(cv, w, h) {
   const dpr = window.devicePixelRatio || 1;
   cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + 'px'; cv.style.height = h + 'px';
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return ctx;
+}
+
+/* wrappers that size the canvas then call the ported panel renderers */
+function drawWeeklyWrap() {
+  const cv = $('#graph-weekly'); if (!cv) return;
+  const host = cv.parentElement;
+  const W = Math.max(600, host.clientWidth - 6), H = Math.max(400, host.clientHeight - 6);
+  const ctx = fitCanvas(cv, W, H);
+  if (typeof drawWeeklyStatus === 'function') drawWeeklyStatus(ctx, W, H, sim(), FlightLog.flightsLoaded, noWeeksNow(), PREFS);
+  else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#888'; ctx.fillText('Weekly Status loading…', 20, 24); }
+  // drag the magenta protected-seats line to set the booking limit (per week in challenge 2)
+  cv._wgeom = { W, H };
+  const applyDrag = ev => {
+    if (typeof weeklyStatusProtectedFromMouse !== 'function') return;
+    const r = cv.getBoundingClientRect();
+    const hit = weeklyStatusProtectedFromMouse(ev.clientX - r.left, ev.clientY - r.top, sim(), W, H);
+    if (!hit) return;
+    const s = sim(); const prot = Math.max(0, Math.min(s.seats, hit.protected));
+    const wk = Math.max(1, Math.min(s.weeksToSell, hit.week || 1));
+    s.protectedSeatsPerWeek[wk - 1] = prot;
+    if (s.challenge === 2) { S.perWeekLimit[wk - 1] = s.seats - prot; }
+    else { for (let i = 0; i < s.weeksToSell; i++) s.protectedSeatsPerWeek[i] = prot; s.protectedSeats = prot; S.bookingLimit = s.seats - prot; }
+    drawWeeklyWrap();
+  };
+  cv.onmousedown = ev => { cv._dragging = true; applyDrag(ev); };
+  cv.onmousemove = ev => { if (cv._dragging) applyDrag(ev); };
+  window.addEventListener('mouseup', () => { cv._dragging = false; });
+}
+function drawNValuesWrap() {
+  const cv = $('#graph-nvalues'); if (!cv) return;
+  const host = cv.parentElement;
+  const W = Math.max(420, host.clientWidth - 6), H = Math.max(150, host.clientHeight - 6);
+  const ctx = fitCanvas(cv, W, H);
+  const s = sim();
+  if (typeof drawNValues === 'function') drawNValues(ctx, W, H, s.economyParameters(), PREFS.economy_sold_color, s.firstClassParameters(), PREFS.first_class_sold_color, s.weeksToSell, PREFS);
+  else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); }
+}
+function drawFlightResultsWrap() {
+  const cv = $('#graph-perflight'); if (!cv) return;
+  const host = cv.parentElement;
+  const W = Math.max(520, host.clientWidth - 6), H = Math.max(380, host.clientHeight - 6);
+  const ctx = fitCanvas(cv, W, H);
+  const revs = []; for (let i = 0; i < FlightLog.flightsLoaded; i++) revs.push(FlightLog.flightRevenue(i));
+  const avg = FlightLog.flightsLoaded ? FlightLog.averageRevenue() : 0;
+  if (typeof drawFlightResults === 'function') drawFlightResults(ctx, W, H, sim().flightsForDynamicPoisson, revs, FlightLog.flightsLoaded, avg, REVENUE_TO_BEAT, sim().challenge, PREFS);
+  else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); }
 }
 
 /* -------- Revenue graph (port of RevenueGraphPanel.draw_image) -------- */
@@ -938,18 +2344,56 @@ function drawRevenueGraph(cv) {
   let title;
   if (FlightLog.flightsLoaded > 0) {
     title = `Revenue averages on ${FlightLog.flightsLoaded} flight${FlightLog.flightsLoaded > 1 ? 's' : ''}` +
-      ` — global avg.=${fmtThousands(FlightLog.averageRevenue())} — max avg.=${fmtThousands(c.argmax >= 0 ? c.avg[c.argmax] : 0)}` +
+      ` - global avg.=${fmtThousands(FlightLog.averageRevenue())} - max avg.=${fmtThousands(c.argmax >= 0 ? c.avg[c.argmax] : 0)}` +
       ` obtained for booking limit=${c.seats - c.argmax}`;
-  } else title = 'NO FLIGHT RUN YET — set a booking limit and press One flight, or 100× Flights to sweep';
+  } else title = ' NO FLIGHT LOADED YET';
   ctx.fillText(title, W / 2, 16);
   ctx.textAlign = 'left';
+
+  // mouse crosshair readout (revenue + booking limit at cursor) — like the original
+  cv._geom = { W, H, seats: c.seats, hmax: c.hmax, haveData: FlightLog.flightsLoaded > 0 };
+  cv.onmousemove = ev => {
+    const geo = cv._geom; if (!geo || !geo.haveData) return;
+    const r = cv.getBoundingClientRect();
+    const mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    drawRevenueGraphBase(cv); // repaint clean
+    const cx = cv.getContext('2d');
+    const d = geo.W - 100, e = geo.H - 100, f = 50, g = 50;
+    let x = Math.max(f, Math.min(f + d, mx)), y = Math.max(g, Math.min(g + e, my));
+    const bl = Math.max(0, Math.min(geo.seats, Math.round((x - f) / d * geo.seats)));
+    const rev = Math.max(0, Math.round((e - (y - g)) / e * geo.hmax));
+    cx.save(); cx.strokeStyle = 'rgba(0,0,0,0.5)'; cx.setLineDash([3, 3]);
+    cx.beginPath(); cx.moveTo(f, y); cx.lineTo(f + d, y); cx.moveTo(x, g); cx.lineTo(x, g + e); cx.stroke();
+    cx.setLineDash([]); cx.font = 'bold 10px Arial';
+    cx.fillStyle = '#fff'; cx.fillRect(52, y - 11, cx.measureText(fmtThousands(rev)).width + 8, 13);
+    cx.fillStyle = '#000'; cx.fillText(fmtThousands(rev), 55, y - 1);
+    cx.fillStyle = '#000'; cx.fillRect(x - 10, g, 22, 13); cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.fillText('' + bl, x, g + 10); cx.textAlign = 'left';
+    cx.restore();
+  };
+  cv.onmouseleave = () => drawRevenueGraphBase(cv);
+}
+// repaint without re-attaching handlers (used by crosshair)
+function drawRevenueGraphBase(cv) {
+  const geo = cv._geom; if (!geo) return;
+  const ctx = fitCanvas(cv, geo.W, geo.H);
+  const c = computeCurve();
+  drawGraphFrame(ctx, geo.W, geo.H, c.seats, c.hmax, FlightLog.flightsLoaded > 0);
+  if (FlightLog.flightsLoaded > 0 && c.hmax > 0) drawCurve(ctx, geo.W, geo.H, c, c.avg, c.spr, c.loss, 1.0, PREFS.normal_average_revenue_color, true);
+  ctx.fillStyle = '#000'; ctx.font = 'bold 12px Dialog, Arial, sans-serif'; ctx.textAlign = 'center';
+  let title;
+  if (FlightLog.flightsLoaded > 0)
+    title = `Revenue averages on ${FlightLog.flightsLoaded} flight${FlightLog.flightsLoaded > 1 ? 's' : ''}` +
+      ` - global avg.=${fmtThousands(FlightLog.averageRevenue())} - max avg.=${fmtThousands(c.argmax >= 0 ? c.avg[c.argmax] : 0)}` +
+      ` obtained for booking limit=${c.seats - c.argmax}`;
+  else title = ' NO FLIGHT LOADED YET';
+  ctx.fillText(title, geo.W / 2, 16); ctx.textAlign = 'left';
 }
 
 function drawGraphFrame(ctx, W, H, seats, hmax, haveData) {
   const sp = 50, d = W - 100, e = H - 100, f = 50, g = 50;
   // background gradient white -> light gray
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#ffffff'); grad.addColorStop(1, PREFS.white_background ? '#ffffff' : '#c7c7c7');
+  grad.addColorStop(0, '#ffffff'); grad.addColorStop(1, PREFS.white_background ? '#ffffff' : 'rgb(156,156,156)');
   ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = 'gray'; ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
   ctx.font = '12px Arial, sans-serif';
@@ -974,14 +2418,8 @@ function drawGraphFrame(ctx, W, H, seats, hmax, haveData) {
   }
   if (PREFS.x_grid) { ctx.strokeStyle = 'gray'; ctx.beginPath(); ctx.moveTo(50, e + 50 + 0.5); ctx.lineTo(W - 50, e + 50 + 0.5); ctx.stroke(); }
   if (haveData || hmax > 0) { ctx.fillStyle = '#000'; ctx.fillText('0', 46, e + 50); }
-  // "revenue to beat" reference line
-  if (hmax > 0 && REVENUE_TO_BEAT < hmax) {
-    const y = 50 + e - REVENUE_TO_BEAT * e / hmax;
-    ctx.save(); ctx.strokeStyle = 'rgba(180,0,0,0.6)'; ctx.setLineDash([5, 4]);
-    ctx.beginPath(); ctx.moveTo(50, y); ctx.lineTo(W - 50, y); ctx.stroke(); ctx.restore();
-    ctx.fillStyle = 'rgba(160,0,0,0.9)'; ctx.textAlign = 'left'; ctx.font = 'bold 10px Arial';
-    ctx.fillText('revenue to beat ' + fmtThousands(REVENUE_TO_BEAT), 54, y - 2); ctx.font = '12px Arial';
-  }
+  // (no "revenue to beat" line here — the original only shows the target on the
+  //  challenge-2 "Revenue per Flight" panel, not on the Revenue Report graph)
   // axis titles
   ctx.fillStyle = '#000'; ctx.textAlign = 'left'; ctx.font = 'bold 10px Arial';
   ctx.fillText('Revenue', 12, 10); ctx.fillText('average', 12, 20);
@@ -990,39 +2428,63 @@ function drawGraphFrame(ctx, W, H, seats, hmax, haveData) {
 }
 
 function drawCurve(ctx, W, H, c, avg, spr, loss, alpha, color, isCurrent) {
+  // faithful port of RevenueGraphPanel.draw_image (all 5 graph types, loss edges, max highlight)
   const d = W - 100, e = H - 100, f = 50, g = 50, seats = c.seats, h = c.hmax;
   if (h <= 0 || !avg) return;
   const cell = d / seats;
-  // max highlight
-  if (PREFS.show_maximum && isCurrent && c.argmax >= 0) {
-    const x0 = (seats - c.argmax) * (d - cell) / seats + f;
-    const x1 = (seats - c.argmax + 1) * (d - cell) / seats + f;
-    ctx.save(); ctx.globalAlpha = alpha / 2; ctx.fillStyle = 'orange';
-    ctx.fillRect(x0, g - 10, (x1 - x0) + 1, e + 30); ctx.restore();
-  }
+  const gt = PREFS.graph_type, alt = 'rgb(221,221,255)';
+  const xOf = k => (seats - k) * (d - cell) / seats + f;
+  let px = -1, py = -1, psh = -1;
   for (let k = 0; k <= seats; k++) {
-    if (avg[k] == null || avg[k] <= 0) continue;
-    const x0 = (seats - k) * (d - cell) / seats + f;
-    const x1 = (seats - k + 1) * (d - cell) / seats + f;
-    const bw = x1 - x0;
-    const top = e - (avg[k] * e / h) + g;
-    const bh = avg[k] * e / h;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    if (PREFS.graph_type === 1) {
-      ctx.strokeStyle = 'gray'; ctx.strokeRect(x0 + 0.5, top + 0.5, bw, bh);
-      ctx.fillStyle = color; ctx.fillRect(x0 + 1, top + 1, bw - 1, bh - 1);
-    } else {
-      ctx.fillStyle = color; ctx.fillRect(x0, top - bw / 2, bw, bw);
-      ctx.strokeStyle = '#000'; ctx.strokeRect(x0, top - bw / 2, bw, bw);
+    const x0 = xOf(k), x1 = (seats - k + 1) * (d - cell) / seats + f, bw = x1 - x0;
+    if (avg[k] == null || avg[k] <= 0) { px = py = psh = -1; continue; }
+    const top = e - Math.trunc(avg[k] * e / h) + g;          // n8
+    const bh = e - top + g;                                   // n9 (bar height)
+    const lossY = e - Math.trunc((loss && loss[k] > 0 ? loss[k] : 0) * e / h) + g; // n10
+    const sh = (spr && spr[k] > 0 ? spr[k] : 0) * e / h;      // n11
+    const col = (PREFS.alternate_bar_colors && (k % 10 === 0 || k === 1)) ? alt : color;
+    ctx.save(); ctx.globalAlpha = alpha;
+    if (gt === 1) {                                           // Bar
+      ctx.strokeStyle = 'gray'; ctx.strokeRect(x0, top, bw, bh);
+      ctx.fillStyle = col; ctx.fillRect(x0 + 1, top + 1, bw - 1, bh - 1);
+    } else if (gt === 2) {                                    // Line
+      if (py !== -1) {
+        ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.moveTo(px + bw / 2 + 2, py + 2); ctx.lineTo(x0 + bw / 2 + 2, top + 2); ctx.stroke();
+        ctx.lineWidth = 1; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(px + bw / 2, py); ctx.lineTo(x0 + bw / 2, top); ctx.stroke();
+      }
+    } else if (gt === 3) {                                    // Delta (vertical stems)
+      if (py !== -1) {
+        ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.moveTo(x0 + bw / 2, top); ctx.lineTo(x0 + bw / 2, py); ctx.stroke();
+        ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(x0 + bw / 2, top); ctx.lineTo(x0 + bw / 2, py); ctx.stroke();
+      }
+    } else if (gt === 4) {                                    // Dot
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x0 + bw / 2, top, bw / 2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#000'; ctx.stroke();
+    } else if (gt === 5) {                                    // Span (squares)
+      ctx.fillStyle = col; ctx.fillRect(x0 + 1, top - bw / 2 + 1, bw - 2, bw - 2);
+      ctx.strokeStyle = '#000'; ctx.strokeRect(x0 + 1, top - bw / 2 + 1, bw - 2, bw - 2);
     }
-    // spread verticals
-    if (PREFS.percent_average_spread !== 0 && PREFS.spread_verticals && spr && spr[k] > 0) {
-      const sh = spr[k] * e / h;
-      ctx.globalAlpha = alpha / 2; ctx.strokeStyle = 'red';
+    // spread verticals (red)
+    if (PREFS.percent_average_spread !== 0 && PREFS.spread_verticals && sh > 0) {
+      ctx.globalAlpha = alpha / 2; ctx.strokeStyle = 'red'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x0 + bw / 2, top - sh / 2); ctx.lineTo(x0 + bw / 2, top + sh / 2); ctx.stroke();
+      ctx.globalAlpha = alpha;
+    }
+    // revenue-loss edges (blue)
+    if (PREFS.show_revenue_loss) {
+      ctx.fillStyle = 'blue';
+      ctx.globalAlpha = alpha / 10; ctx.fillRect(x0 + 1, lossY - 1, bw - 1, 3);
+      ctx.globalAlpha = alpha / 3; ctx.fillRect(x0 + 1, lossY, bw - 1, 1);
+      ctx.globalAlpha = alpha;
     }
     ctx.restore();
+    px = x0; py = top; psh = sh;
+  }
+  // max highlight (orange column) — drawn last, like the original
+  if (PREFS.show_maximum && isCurrent && c.argmax >= 0) {
+    const x0 = xOf(c.argmax), x1 = (seats - c.argmax + 1) * (d - cell) / seats + f;
+    ctx.save(); ctx.globalAlpha = alpha / 2; ctx.fillStyle = 'orange';
+    ctx.fillRect(x0, g - 10, (x1 - x0) + 1, e + 30); ctx.restore();
   }
 }
 
@@ -1031,42 +2493,22 @@ function drawMemoryGraph(cv) {
   const host = cv.parentElement;
   const W = Math.max(520, host.clientWidth - 6), H = Math.max(360, host.clientHeight - 6);
   const ctx = fitCanvas(cv, W, H);
-  // find top seat and top value across memories
+  // Y scale from memory_top_value()/memory_top_seat(): scan ALL three memories
+  // regardless of show flags (matches RevenueGraphPanel.draw_memories)
   let seats = sim().seats, hmax = 0;
   for (let i = 0; i < 3; i++) {
-    const m = S.memories[i]; if (!m || !PREFS.show_memory[i]) continue;
-    for (const r of m.rows) { if (r[0] > seats) seats = r[0]; const v = r[1] + r[2] / 2; if (v > hmax) hmax = v; }
+    const m = S.memories[i]; if (!m) continue;
+    for (const r of m.rows) { if (r[0] > seats) seats = r[0]; const v = r[1] + Math.trunc(r[2] / 2); if (v > hmax) hmax = v; }
   }
   drawGraphFrame(ctx, W, H, seats, hmax, hmax > 0);
+  // draw the shown memories at alpha 0.3 (original)
   for (let i = 0; i < 3; i++) {
     const m = S.memories[i]; if (!m || !PREFS.show_memory[i]) continue;
     const avg = new Array(seats + 1).fill(-1), spr = new Array(seats + 1).fill(-1), loss = new Array(seats + 1).fill(-1);
     for (const r of m.rows) { avg[r[0]] = r[1]; spr[r[0]] = r[2]; loss[r[0]] = r[3]; }
-    drawCurve(ctx, W, H, { seats, hmax, argmax: -1 }, avg, spr, loss, 0.4, PREFS.memory_color[i], false);
+    drawCurve(ctx, W, H, { seats, hmax, argmax: -1 }, avg, spr, loss, 0.3, PREFS.memory_color[i], false);
   }
-  ctx.fillStyle = '#000'; ctx.font = 'bold 12px Dialog'; ctx.textAlign = 'center';
-  ctx.fillText(hmax > 0 ? 'Saved memory curves (red=1, green=2, blue=3)' : 'No memory saved yet', W / 2, 16);
-  ctx.textAlign = 'left';
-}
-
-function drawPerFlight(cv) {
-  if (!cv) return;
-  const host = cv.parentElement;
-  const W = Math.max(520, host.clientWidth - 6), H = Math.max(360, host.clientHeight - 6);
-  const ctx = fitCanvas(cv, W, H);
-  const grad = ctx.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, '#fff'); grad.addColorStop(1, '#c7c7c7');
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = 'gray'; ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
-  const revs = []; for (let i = 0; i < FlightLog.flightsLoaded; i++) revs.push(FlightLog.flightRevenue(i));
-  ctx.fillStyle = '#000'; ctx.font = 'bold 12px Dialog'; ctx.textAlign = 'center';
-  ctx.fillText(revs.length ? `Revenue per flight (${revs.length} flights)` : 'Run flights to see per-flight revenue', W / 2, 16);
-  ctx.textAlign = 'left';
-  if (!revs.length) return;
-  const d = W - 100, e = H - 100, f = 50, g = 50; const hmax = Math.max(...revs, REVENUE_TO_BEAT);
-  ctx.strokeStyle = '#43a047'; ctx.beginPath();
-  revs.forEach((r, i) => { const x = f + (revs.length === 1 ? d / 2 : i * d / (revs.length - 1)); const y = g + e - r * e / hmax; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-  ctx.stroke();
-  const y = g + e - REVENUE_TO_BEAT * e / hmax;
-  ctx.save(); ctx.strokeStyle = 'rgba(180,0,0,0.6)'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(f, y); ctx.lineTo(f + d, y); ctx.stroke(); ctx.restore();
+  // original memory graph has no title
 }
 
 /* -------- Plane (port of PlanePanel.draw_plane) -------- */
@@ -1076,30 +2518,56 @@ function drawPlane() {
   const W = Math.max(360, host.clientWidth - 6), H = 300;
   const ctx = fitCanvas(cv, W, H);
   const s = sim();
+
+  // Before any flight: PlanePanel.empty_graph — blue gradient + "Easy Profit V1.1"
+  if (s.currentWeek === 0) {
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgb(102,102,255)'); g.addColorStop(1, 'rgb(0,0,139)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = '#000'; ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+    ctx.font = 'bold 50px Tahoma, sans-serif'; ctx.textAlign = 'center';
+    const str = 'Easy Profit V1.1';
+    ctx.fillStyle = '#000'; for (const [dx, dy] of [[6, 6], [-2, -2], [-2, 2], [2, -2], [2, 2]]) ctx.fillText(str, W / 2 + dx, H / 2 + 16 + dy);
+    ctx.fillStyle = '#fff'; ctx.fillText(str, W / 2, H / 2 + 16);
+    ctx.textAlign = 'left'; return;
+  }
+
   // background gradient (0xAACCFF -> white)
   const grad = ctx.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, 'rgb(170,204,255)'); grad.addColorStop(1, '#fff');
   ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = '#000'; ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
 
   const n = (Math.floor(s.seats / 4) + 4) * 10; // fuselage length in model units
-  const rows = Math.ceil(s.seats / 4);
-  const modelW = (rows + 4) * 10;
-  const scale = Math.min((W - 40) / modelW, (H - 60) / 60);
+  const bodyH = 53;
+  const scale = Math.min((W - 30) / (n + 6), (H - 30) / (n * 1.1));
   ctx.save();
-  ctx.translate(20, H / 2 - 26 * scale);
+  ctx.translate(W / 2 - (n / 2) * scale, H / 2 - (bodyH / 2) * scale);
   ctx.scale(scale, scale);
+  ctx.lineWidth = 1 / scale; ctx.strokeStyle = '#000';
+  const greyWhite = ctx.createLinearGradient(0, 0, 0, bodyH); greyWhite.addColorStop(0, 'gray'); greyWhite.addColorStop(1, '#fff');
 
+  // wings (GeneralPath from PlanePanel.wings_shape(n, 53, n))
+  const wingGrad = ctx.createLinearGradient(0, 0, n / 2, 0); wingGrad.addColorStop(0, '#fff'); wingGrad.addColorStop(1, 'gray');
+  ctx.fillStyle = wingGrad; ctx.beginPath();
+  ctx.moveTo(n * 2 / 3, 0); ctx.lineTo(n / 6, -n / 2); ctx.lineTo(n / 6 - n / 12, -n / 2); ctx.lineTo(n / 3, 0);
+  ctx.lineTo(n / 3, bodyH); ctx.lineTo(n / 12, n / 2 + bodyH); ctx.lineTo(n / 6, n / 2 + bodyH); ctx.lineTo(n * 2 / 3, bodyH); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  const halfR = (cx, cy, rx, ry) => { ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, -Math.PI / 2, Math.PI / 2); ctx.closePath(); };
+  const halfL = (cx, cy, rx, ry) => { ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, Math.PI / 2, Math.PI * 1.5); ctx.closePath(); };
+  // nose (right): grey cone, orange cockpit, inner grey
+  ctx.fillStyle = greyWhite; halfR(n, 24, n / 4, 26.5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'orange'; halfR(n - n / 3.3 + n / 4, 24.5, n / 4, 19.5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = greyWhite; halfR(n - n / 12, 24.5, n / 4, 13.5); ctx.fill(); ctx.stroke();
+  // tail (left): grey cone + orange fin + blue cone
+  ctx.fillStyle = greyWhite; halfL(0, 24, n / 10, 26.5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'orange'; halfR((-n / 10) * 2.7 - n / 20 + (n / 10 + n / 20), 24.5, n / 10 + n / 20, 16.5); ctx.fill(); ctx.stroke();
+  const blueGrad = ctx.createLinearGradient(-(n / 2 - n / 2), -24, -(n / 2 - n / 2), bodyH - 24); blueGrad.addColorStop(0, 'rgb(170,204,255)'); blueGrad.addColorStop(1, '#fff');
+  ctx.fillStyle = blueGrad; halfR((-n / 10) * 2.7 + n / 10, 24.5, n / 10, 16.5); ctx.fill(); ctx.stroke();
   // fuselage body
-  ctx.fillStyle = '#cccccc'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1 / scale;
-  roundBody(ctx, -2, -2, n + 3, 53);
-  // nose (orange cockpit) at right
-  ctx.fillStyle = 'orange'; ctx.beginPath(); ctx.ellipse(n, 24, n / 6, 22, 0, -Math.PI / 2, Math.PI / 2); ctx.fill(); ctx.stroke();
-  // tail at left
-  ctx.fillStyle = '#dddddd'; ctx.beginPath(); ctx.moveTo(-n / 10, 24); ctx.lineTo(-n / 4, -6); ctx.lineTo(-n / 4, 54); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = greyWhite; ctx.fillRect(-2, -2, n + 3, bodyH); ctx.strokeStyle = '#000'; ctx.strokeRect(-2, -2, n + 3, bodyH);
 
-  // seats
+  // seats (4 across with an aisle; protected block shifted +2 rows) — PlanePanel.java:109-161
   const color = PREFS.economy_sold_color, color2 = PREFS.first_class_sold_color, color3 = PREFS.empty_color;
   const seats = s.seats, ecoSold = s.economySold, fcSold = s.firstClassSold;
-  const prot = (s.thisWeekProtectedSeats != null && s.currentWeek > 0) ? s.thisWeekProtectedSeats : (s.seats - S.bookingLimit);
+  const prot = s.thisWeekProtectedSeats != null ? s.thisWeekProtectedSeats : (s.seats - S.bookingLimit);
   let cEco = 0, cFc = 0;
   for (let i = 0; i < seats; i++) {
     let col, row;
@@ -1120,88 +2588,156 @@ function drawPlane() {
     ctx.beginPath(); ctx.arc(row * 10 + 4.5, cc * 10 + 4.5, 4.5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#000'; ctx.stroke();
   }
-  // protected-zone marker line
-  if (prot > 0) {
-    const xr = (seats - prot) / 4;
-    ctx.strokeStyle = PREFS.protected_seats_color; ctx.lineWidth = 2 / scale;
-    ctx.beginPath(); ctx.moveTo(xr * 10 + 9.5, -4); ctx.lineTo(xr * 10 + 9.5, 56); ctx.stroke();
-  }
   ctx.restore();
-
-  // caption
-  ctx.fillStyle = '#003'; ctx.font = 'bold 13px Tahoma, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(s.currentWeek > 0 ? `Week ${s.currentWeek} of ${s.weeksToSell}` : 'Easy Profit V1.1', W / 2, H - 10);
-  ctx.textAlign = 'left';
-}
-function roundBody(ctx, x, y, w, h) {
-  const r = h / 2; ctx.beginPath();
-  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
-  ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
-  ctx.lineTo(x + r, y + h); ctx.arc(x + r, y + r, r, Math.PI / 2, -Math.PI / 2);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
 /* -------- Weekly status readout -------- */
-function drawWeeklyStatus() {
-  const box = $('#fs-right'); if (!box) return;
-  const s = sim(); box.innerHTML = '';
-  box.appendChild(el('div', 'ws-title', 'Flight status'));
-  const beat = s.revenue >= REVENUE_TO_BEAT;
-  const big = el('div', 'ws-revenue' + (s.currentWeek ? '' : ' muted'),
-    s.currentWeek ? `€ ${fmtThousands(s.revenue || 0)}` : '€ —');
-  box.appendChild(big);
-  box.appendChild(el('div', 'ws-beat', s.currentWeek ? (beat ? '✓ above target (' + fmtThousands(REVENUE_TO_BEAT) + ')' : 'target ' + fmtThousands(REVENUE_TO_BEAT)) : 'press One week / One flight'));
-
-  const grid = el('div', 'ws-grid');
-  const cell = (label, val, cls) => { const c = el('div', 'ws-cell ' + (cls || '')); c.appendChild(el('div', 'ws-k', label)); c.appendChild(el('div', 'ws-v', val)); return c; };
-  grid.appendChild(cell('Week', s.currentWeek ? `${s.currentWeek} / ${s.weeksToSell}` : '0'));
-  grid.appendChild(cell('Booking limit', '' + (s.challenge === 2 ? (S.perWeekLimit[(s.currentWeek || 1) - 1]) : S.bookingLimit)));
-  grid.appendChild(cell('Leisure sold', '' + (s.economySold || 0), 'eco'));
-  grid.appendChild(cell('Business sold', '' + (s.firstClassSold || 0), 'biz'));
-  grid.appendChild(cell('Leisure req.', '' + (s.economyRequests || 0)));
-  grid.appendChild(cell('Business req.', '' + (s.firstClassRequests || 0)));
-  grid.appendChild(cell('Seats filled', `${(s.economySold || 0) + (s.firstClassSold || 0)} / ${s.seats}`));
-  grid.appendChild(cell('Forgone rev.', '€ ' + fmtThousands(s.loss || 0)));
-  box.appendChild(grid);
-
-  box.appendChild(el('div', 'ws-sub', `Total flights logged: ${s.totalFlights} &nbsp;·&nbsp; records: ${FlightLog.flightsLoaded}`));
-
-  // per-week mini table
-  if (s.currentWeek > 0) {
-    const t = el('table', 'ws-weektable');
-    t.innerHTML = '<tr><th>wk</th><th>leisure sold</th><th>business sold</th><th>protected</th></tr>';
-    for (let w = 1; w <= s.currentWeek; w++) {
-      const tr = el('tr');
-      tr.innerHTML = `<td>${w}</td><td>${s.economySoldOnWeek[w]}</td><td>${s.firstClassSoldOnWeek[w]}</td><td>${s.protectedSeatsOnWeek[w] < 0 ? '-' : s.protectedSeatsOnWeek[w]}</td>`;
-      t.appendChild(tr);
-    }
-    box.appendChild(t);
-  }
-
-  if (s.challenge === 2) {
-    const dyn = el('div', 'ws-dyn');
-    dyn.appendChild(el('div', 'ws-k', 'Next-week leisure booking limit'));
-    const wk = Math.min((s.currentWeek || 0) + 1, s.weeksToSell);
-    const row = el('div', 'bl-row');
-    const num = el('input', 'bl-num'); num.type = 'number'; num.min = 0; num.max = s.seats; num.value = S.perWeekLimit[wk - 1];
-    num.onchange = () => { const v = Math.max(0, Math.min(s.seats, parseInt(num.value) || 0)); for (let w = wk - 1; w < s.weeksToSell; w++) S.perWeekLimit[w] = v; };
-    row.appendChild(el('span', '', `week ${wk}: `)); row.appendChild(num);
-    dyn.appendChild(row);
-    box.appendChild(dyn);
-  }
+/* ===================== MENU BAR (File / Graph style / Spread / Help) ===================== */
+function buildMenuBar() {
+  const bar = el('div', 'menubar');
+  const menu = (label, items) => {
+    const m = el('div', 'menu'); m.appendChild(el('div', 'menu-label', label));
+    const drop = el('div', 'menu-drop');
+    items.forEach(it => {
+      if (it === '-') { drop.appendChild(el('div', 'menu-sep')); return; }
+      const mi = el('div', 'menu-item' + (it.checked ? ' checked' : '') + (it.radio && it.on ? ' radio-on' : ''),
+        (it.checked != null ? (it.checked ? '☑ ' : '☐ ') : (it.radio ? (it.on ? '◉ ' : '○ ') : '')) + it.label);
+      mi.onclick = () => { it.fn(); closeMenus(); };
+      drop.appendChild(mi);
+    });
+    m.appendChild(drop);
+    m.onclick = e => { e.stopPropagation(); const open = m.classList.contains('open'); closeMenus(); if (!open) m.classList.add('open'); };
+    return m;
+  };
+  const gt = PREFS.graph_type;
+  bar.appendChild(menu('File', [
+    { label: 'Reload (reset to defaults)', fn: reloadConfig },
+    { label: 'Save graph image (PNG)', fn: () => saveGraphImage('png') },
+    { label: 'Save graph image (JPG)', fn: () => saveGraphImage('jpg') },
+    '-',
+    { label: 'Leave challenge', fn: () => { S.screen = 'chooser'; renderChooser(); } },
+  ]));
+  bar.appendChild(menu('Graph style', [
+    { label: 'Bar', radio: true, on: gt === 1, fn: () => setGraphType(1) },
+    { label: 'Line', radio: true, on: gt === 2, fn: () => setGraphType(2) },
+    { label: 'Delta', radio: true, on: gt === 3, fn: () => setGraphType(3) },
+    { label: 'Dot', radio: true, on: gt === 4, fn: () => setGraphType(4) },
+    { label: 'Span', radio: true, on: gt === 5, fn: () => setGraphType(5) },
+    '-',
+    { label: 'Alternate Colors (10)', checked: PREFS.alternate_bar_colors, fn: () => togglePref('alternate_bar_colors') },
+    { label: 'Hilight Maximum', checked: PREFS.show_maximum, fn: () => togglePref('show_maximum') },
+    { label: 'Show Edges (loss)', checked: PREFS.show_revenue_loss, fn: () => togglePref('show_revenue_loss') },
+    { label: 'Show Grids', checked: PREFS.x_grid, fn: () => { PREFS.x_grid = PREFS.y_grid = !PREFS.x_grid; refreshAll(); } },
+    { label: 'Show Verticals', checked: PREFS.spread_verticals, fn: () => togglePref('spread_verticals') },
+    { label: 'White Background', checked: PREFS.white_background, fn: () => togglePref('white_background') },
+  ]));
+  bar.appendChild(menu('Spread', [
+    { label: '99%', radio: true, on: PREFS.percent_average_spread === 99, fn: () => setSpread(99) },
+    { label: '80%', radio: true, on: PREFS.percent_average_spread === 80, fn: () => setSpread(80) },
+    { label: '60%', radio: true, on: PREFS.percent_average_spread === 60, fn: () => setSpread(60) },
+  ]));
+  bar.appendChild(menu('Help', [
+    { label: 'About Challenge ' + S.challenge, fn: showHelp },
+    { label: 'Credits', fn: showCredits },
+  ]));
+  return bar;
+}
+function closeMenus() { document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); }
+document.addEventListener('click', closeMenus);
+function setGraphType(t) { PREFS.graph_type = t; renderSimulator(); }
+function togglePref(k) { PREFS[k] = !PREFS[k]; renderSimulator(); }
+function setSpread(p) { PREFS.percent_average_spread = p; renderSimulator(); }
+function reloadConfig() {
+  const cfg = Object.assign({}, BASE_CONFIG, { challenge: S.challenge });
+  S.sim = new AeroSimulator(cfg); S.bookingLimit = cfg.seats - cfg.protectedSeats;
+  S.perWeekLimit = new Array(cfg.weeks).fill(S.bookingLimit); S.ranSweep = false;
+  renderSimulator();
+}
+function saveGraphImage(fmt) {
+  const cv = $('#graph-revenue') || $('#graph-weekly') || $('#graph-perflight') || $('#graph-memgraph');
+  if (!cv) { alert('Open a graph tab first.'); return; }
+  const a = document.createElement('a');
+  a.href = cv.toDataURL(fmt === 'jpg' ? 'image/jpeg' : 'image/png');
+  a.download = 'EasyProfit_' + (S.tab) + '.' + fmt;
+  a.click();
 }
 
-/* ---- help ---- */
-function showHelp() {
-  const key = ['', 'c1', 'c2', 'c3'][S.challenge];
-  const html = (GAME_DATA.help[key] || GAME_DATA.help.general || '');
+/* ---- dialogs ---- */
+function overlay(contentNode, cls) {
   const ov = el('div', 'help-overlay');
-  const win = el('div', 'help-win');
-  win.innerHTML = html;
+  const win = el('div', 'help-win ' + (cls || ''));
+  win.appendChild(contentNode);
   const close = el('button', 'btn-plain help-close', 'Close'); close.onclick = () => ov.remove();
   win.appendChild(close);
   ov.appendChild(win); ov.onclick = e => { if (e.target === ov) ov.remove(); };
-  document.body.appendChild(ov);
+  document.body.appendChild(ov); return ov;
+}
+function showHelpHtml(html, title) { const c = el('div', 'help-body'); c.innerHTML = html; overlay(c); }
+function showHelp() {
+  // in-sim Help opens the on-game variant (HelpN_ongame.htm — includes practical tips)
+  const key = ['', 'c1g', 'c2g', 'c3g'][S.challenge];
+  showHelpHtml(GAME_DATA.help[key] || GAME_DATA.help.general || '', CHALLENGE_NAMES[S.challenge]);
+}
+function showCredits() {
+  const c = el('div', 'credits-body');
+  const img = el('img'); img.src = ASSETS['Credits2_trasp_gmail.png']; img.style.maxWidth = '100%';
+  c.appendChild(img);
+  c.appendChild(el('div', '', 'Easy Profit v1.1 — © 2005 Marcello Vena & Vincenzo Carabillò (INSEAD).'));
+  overlay(c);
+}
+function showConfigEditor() {
+  const c = el('div', 'config-body');
+  c.appendChild(el('div', 'config-title', 'Edit Configuration'));
+  const ta = el('textarea', 'config-text'); ta.value = configToText();
+  c.appendChild(ta);
+  const apply = el('button', 'btn-plain', 'Save & Close');
+  apply.onclick = () => { applyConfigText(ta.value); document.querySelectorAll('.help-overlay').forEach(o => o.remove()); };
+  c.appendChild(apply);
+  overlay(c, 'config-win');
+}
+function configToText() {
+  const c = BASE_CONFIG;
+  return `// GENERAL PARAMETERS
+DEFAULT PROTECTED SEATS ; ${c.protectedSeats}
+WEEKS TO SELL A FLIGHT  ; ${c.weeks}
+FIRST CLASS TICKET COST ; ${c.firstClassCost}
+ECONOMY TICKET COST     ; ${c.economyCost}
+SEATS ON THE PLANE      ; ${c.seats}
+FLIGHTS FOR DYNAMIC POISSON ; ${c.flightsForDynamicPoisson}
+AVERAGE REVENUE TO BEAT ; ${REVENUE_TO_BEAT}
+
+ECONOMY LAMBDAS     ; ${c.ecoLambda.join('; ')}
+FIRST CLASS LAMBDAS ; ${c.busLambda.join('; ')}
+ECONOMY MEAN ; ${c.economyMean}
+ECONOMY STANDARD DEVIATION ; ${c.economyStdDev}
+FIRST CLASS MEAN ; ${c.firstClassMean}
+FIRST CLASS STANDARD DEVIATION ; ${c.firstClassStdDev}
+ECONOMY PATTERN     ; ${c.ecoPattern.join('; ')}
+FIRST CLASS PATTERN ; ${c.busPattern.join('; ')}`;
+}
+function applyConfigText(txt) {
+  const peek = (name, arr) => {
+    const re = new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*;\\s*(.+)');
+    const m = txt.match(re); if (!m) return null;
+    const vals = m[1].split(';').map(x => parseFloat(x.trim())).filter(x => !isNaN(x));
+    return arr ? vals : vals[0];
+  };
+  const setN = (k, v) => { if (v != null && !isNaN(v)) BASE_CONFIG[k] = v; };
+  setN('protectedSeats', peek('DEFAULT PROTECTED SEATS'));
+  setN('weeks', peek('WEEKS TO SELL A FLIGHT'));
+  setN('firstClassCost', peek('FIRST CLASS TICKET COST'));
+  setN('economyCost', peek('ECONOMY TICKET COST'));
+  setN('seats', peek('SEATS ON THE PLANE'));
+  setN('flightsForDynamicPoisson', peek('FLIGHTS FOR DYNAMIC POISSON'));
+  setN('economyMean', peek('ECONOMY MEAN'));
+  setN('economyStdDev', peek('ECONOMY STANDARD DEVIATION'));
+  setN('firstClassMean', peek('FIRST CLASS MEAN'));
+  setN('firstClassStdDev', peek('FIRST CLASS STANDARD DEVIATION'));
+  const el2 = peek('ECONOMY LAMBDAS', true); if (el2 && el2.length) BASE_CONFIG.ecoLambda = el2;
+  const bl = peek('FIRST CLASS LAMBDAS', true); if (bl && bl.length) BASE_CONFIG.busLambda = bl;
+  const ep = peek('ECONOMY PATTERN', true); if (ep && ep.length) BASE_CONFIG.ecoPattern = ep;
+  const bp = peek('FIRST CLASS PATTERN', true); if (bp && bp.length) BASE_CONFIG.busPattern = bp;
+  if (S.screen === 'sim') reloadConfig();
 }
 
 window.addEventListener('resize', () => { if (S.screen === 'sim') refreshAll(); });
@@ -1216,7 +2752,9 @@ window.addEventListener('load', () => {
       if (p.do === 'sweep') doSweep();
       else if (p.do === 'flight') { doOneFlight(); }
       else if (p.do === 'week') { doOneWeek(); }
-      if (p.tab) { S.tab = p.tab; renderSimulator(); }
+      if (p.tab) S.tab = p.tab;
+      if (p.tt) S.topTab = p.tt;
+      if (p.tab || p.tt) renderSimulator();
       return;
     }
   }
