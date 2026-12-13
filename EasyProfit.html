@@ -145,14 +145,19 @@
 
   /* ---- run tab: buttons left, plane right ---- */
   .run-panel{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
-  .run-left{flex:0 0 300px;display:flex;flex-direction:column;gap:10px}
+  .run-left{flex:0 0 360px;display:flex;flex-direction:column;gap:10px}
   .run-plane{flex:1;min-width:320px}
+  .bl-sub{font-size:11px;color:#5a6b82;margin-top:8px;margin-bottom:2px}
+  .week-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+  .week-cell{display:flex;flex-direction:column;align-items:center;gap:1px}
+  .week-no{font-size:9px;color:#7183a0;line-height:1}
+  .week-input{width:100%;min-width:26px;padding:2px 1px;font-size:11px;border:1px solid #8097b3;border-radius:3px;text-align:center}
   .plane-canvas{display:block;width:100%;border:1px solid var(--panel-border);border-radius:6px;background:#fff}
   .btn-restart{align-self:flex-start}
 
   /* ---- parameters ---- */
   .params-panel{display:flex;gap:18px;align-items:stretch;flex-wrap:wrap}
-  .nvalues-host{flex:1;min-width:340px;height:120px;background:#fff;border:1px solid var(--panel-border);border-radius:4px;overflow:hidden}
+  .nvalues-host{flex:1;min-width:340px;height:180px;background:#fff;border:1px solid var(--panel-border);border-radius:4px;overflow:hidden}
   .params-controls{flex:0 0 320px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
   .settings-box{flex-basis:100%;border:1px solid var(--panel-border);border-radius:6px;padding:8px 10px;background:#fff;font-size:12px}
   .settings-title{font-weight:700;margin-bottom:4px;color:#30425c}
@@ -475,6 +480,10 @@ class AeroSimulator {
     this.soldFlights = 0;
     this.economyRequests = 0; this.firstClassRequests = 0;
     this.economySold = 0; this.firstClassSold = 0;
+    this.revenue = 0; this.loss = 0; this.maxRevenue = 0; this.weeklyRevenue = 0;
+    this.economySoldThisWeek = 0; this.firstClassSoldThisWeek = 0;
+    this.economyRequestsThisWeek = 0; this.firstClassRequestsThisWeek = 0;
+    this.thisWeekProtectedSeats = this.protectedSeats;
     this.rng = new VeryRandom();
     this.rng.initRandomGenerator();
     this.generatePassengerRequests();
@@ -504,9 +513,9 @@ class AeroSimulator {
     this.economyRequestsThisWeek = 0;
     this.firstClassRequestsThisWeek = 0;
     const requests = [];
-    this.thisWeekProtectedSeats = this.challenge === 2
-      ? this.protectedSeatsPerWeek[this.currentWeek - 1]
-      : this.protectedSeats;
+    // per-week protected seats now honoured in every challenge (uniform weeks ==
+    // single static limit, so this is numerically identical to the old ch1/ch3 path)
+    this.thisWeekProtectedSeats = this.protectedSeatsPerWeek[this.currentWeek - 1];
 
     if (this.challenge !== 3) {
       while (true) {
@@ -600,9 +609,15 @@ class AeroSimulator {
     if (reps) this.flightRepetitions = reps;
     for (let k = 0; k <= this.seats; k++) {
       this.protectedSeats = k;
+      for (let w = 0; w < this.weeksToSell; w++) this.protectedSeatsPerWeek[w] = k; // uniform sweep
       this.flightRepetition();
     }
     this.flightRepetitions = saved;
+  }
+  // set a single booking limit on all weeks (used by the single-limit control)
+  setUniformProtected(prot) {
+    this.protectedSeats = prot;
+    for (let w = 0; w < this.weeksToSell; w++) this.protectedSeatsPerWeek[w] = prot;
   }
 }
 
@@ -2070,21 +2085,43 @@ function buildRunPanel() {
   const col = el('div', 'run-btncol'); col.appendChild(bFlight); col.appendChild(b100); btns.appendChild(col);
   left.appendChild(btns);
 
-  // booking-limit control (web convenience; sets protected seats, as dragging the magenta line does)
+  // booking-limit control: a single limit (sets all weeks) + a per-week editor.
+  const s0 = sim();
   const ctl = el('div', 'bl-ctl');
-  if (S.challenge === 2) {
-    ctl.appendChild(el('div', 'bl-label', 'Leisure booking limit — revise it per week on the Flight Status tab.'));
-  } else {
-    ctl.appendChild(el('div', 'bl-label', 'Leisure booking limit'));
-    const row = el('div', 'bl-row');
-    const slider = el('input'); slider.type = 'range'; slider.min = 0; slider.max = sim().seats; slider.value = S.bookingLimit;
-    const num = el('input', 'bl-num'); num.type = 'number'; num.min = 0; num.max = sim().seats; num.value = S.bookingLimit;
-    const sync = v => { v = Math.max(0, Math.min(sim().seats, parseInt(v) || 0)); S.bookingLimit = v; slider.value = v; num.value = v; sim().protectedSeats = sim().seats - v; const b = $('#bl-prot'); if (b) b.textContent = sim().protectedSeats; };
-    slider.oninput = () => sync(slider.value); num.oninput = () => sync(num.value);
-    row.appendChild(slider); row.appendChild(num);
-    ctl.appendChild(row);
-    ctl.appendChild(el('div', 'bl-prot', `Protected (business) seats: <b id="bl-prot">${sim().seats - S.bookingLimit}</b>`));
+  ctl.appendChild(el('div', 'bl-label', 'Leisure booking limit'));
+  const row = el('div', 'bl-row');
+  const slider = el('input'); slider.type = 'range'; slider.min = 0; slider.max = s0.seats; slider.value = S.bookingLimit;
+  const num = el('input', 'bl-num'); num.type = 'number'; num.min = 0; num.max = s0.seats; num.value = S.bookingLimit;
+  const setAll = v => {
+    v = Math.max(0, Math.min(s0.seats, parseInt(v) || 0));
+    S.bookingLimit = v; slider.value = v; num.value = v;
+    for (let w = 0; w < s0.weeksToSell; w++) S.perWeekLimit[w] = v;
+    s0.setUniformProtected(s0.seats - v);
+    const b = $('#bl-prot'); if (b) b.textContent = s0.seats - v;
+    syncWeekInputs(); liveRedraw();
+  };
+  slider.oninput = () => setAll(slider.value); num.oninput = () => setAll(num.value);
+  row.appendChild(slider); row.appendChild(num);
+  ctl.appendChild(row);
+  ctl.appendChild(el('div', 'bl-prot', `Protected (business) seats: <b id="bl-prot">${s0.seats - S.bookingLimit}</b>`));
+
+  // per-week editor (available in every challenge; essential for the booking curve in challenge 2)
+  ctl.appendChild(el('div', 'bl-sub', S.challenge === 2
+    ? 'Booking curve — set the leisure limit for each week:'
+    : 'Per-week booking limits (optional — vary the limit week by week):'));
+  const grid = el('div', 'week-grid');
+  for (let w = 1; w <= s0.weeksToSell; w++) {
+    const cell = el('div', 'week-cell');
+    cell.appendChild(el('div', 'week-no', 'W' + w));
+    const inp = el('input', 'week-input week-w' + w); inp.type = 'number'; inp.min = 0; inp.max = s0.seats; inp.value = S.perWeekLimit[w - 1];
+    inp.onchange = () => {
+      let v = Math.max(0, Math.min(s0.seats, parseInt(inp.value) || 0));
+      inp.value = v; S.perWeekLimit[w - 1] = v; s0.protectedSeatsPerWeek[w - 1] = s0.seats - v;
+      liveRedraw();
+    };
+    cell.appendChild(inp); grid.appendChild(cell);
   }
+  ctl.appendChild(grid);
   left.appendChild(ctl);
 
   const restart = el('button', 'btn-plain btn-restart', '↻ Restart Challenge');
@@ -2113,7 +2150,24 @@ function doRestartChallenge() {
   sim().totalFlights = 0;
   S.ranSweep = false;
   S.perWeekLimit = new Array(sim().weeksToSell).fill(S.bookingLimit);
-  refreshAll();
+  renderSimulator();
+}
+
+// push the per-week booking curve (and single limit) into the simulator
+function applyPerWeekToSim() {
+  const s = sim();
+  for (let w = 0; w < s.weeksToSell; w++) s.protectedSeatsPerWeek[w] = s.seats - S.perWeekLimit[w];
+  s.protectedSeats = s.seats - S.bookingLimit;
+}
+// refresh the per-week input boxes from S.perWeekLimit (after "set all")
+function syncWeekInputs() {
+  const s = sim();
+  for (let w = 1; w <= s.weeksToSell; w++) { const inp = $('.week-w' + w); if (inp) inp.value = S.perWeekLimit[w - 1]; }
+}
+// live redraw of the visible plane + weekly graph as limits change
+function liveRedraw() {
+  if (S.topTab === 'run') drawPlane();
+  if (S.tab === 'flight') drawWeeklyWrap();
 }
 
 function buildParamsPanel() {
@@ -2199,19 +2253,15 @@ function ch2CapHit() { if (ch2Done()) { alert('Maximum number of flights ' + sim
 
 function doOneWeek() {
   if (ch2CapHit()) return;
-  const s = sim();
-  if (S.challenge === 2) s.protectedSeatsPerWeek = S.perWeekLimit.map(bl => s.seats - bl);
-  else s.protectedSeats = s.seats - S.bookingLimit;
-  s.oneStep();
+  applyPerWeekToSim();
+  sim().oneStep();
   S.tab = 'flight';
   renderSimulator();
 }
 function doOneFlight() {
   if (ch2CapHit()) return;
-  const s = sim();
-  if (S.challenge === 2) s.protectedSeatsPerWeek = S.perWeekLimit.map(bl => s.seats - bl);
-  else s.protectedSeats = s.seats - S.bookingLimit;
-  s.flight();
+  applyPerWeekToSim();
+  sim().flight();
   renderSimulator();
 }
 function doSweep() {
