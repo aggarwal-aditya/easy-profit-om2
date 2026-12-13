@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy Profit — A Revenue Management Pilot</title>
+<style>
+  :root{
+    --kblue:#4a6485; --kblue-d:#2e4664; --kgrad1:#dfe6ef; --kgrad2:#b9c6d9;
+    --panel:#eef1f5; --panel-border:#8a9bb3; --tab:#c3cedd; --tab-active:#eef1f5;
+    --ink:#1b2838; --btnface:#e8edf3;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:"Lucida Grande","Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink);
+    background:linear-gradient(160deg,#6d84a6,#3b4d6b 60%,#2b3a54);
+    min-height:100%;
+  }
+  #app{max-width:1024px;margin:0 auto;padding:16px}
+
+  /* ---------- chooser ---------- */
+  .chooser{display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px}
+  .splash{max-width:620px;width:100%;height:auto;filter:drop-shadow(0 6px 16px rgba(0,0,0,.4))}
+  .chooser-sub{color:#dfe8f5;font-size:16px;letter-spacing:.14em;text-transform:uppercase;margin-top:-6px}
+  .challenge-row{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  .challenge-card{background:linear-gradient(180deg,var(--kgrad1),var(--kgrad2));
+    border:1px solid var(--panel-border);border-radius:10px;padding:16px;width:280px;
+    box-shadow:0 4px 12px rgba(0,0,0,.3);display:flex;flex-direction:column;align-items:center;gap:8px}
+  .challenge-btn{cursor:pointer;transition:transform .08s;height:30px}
+  .challenge-btn:hover{transform:scale(1.04)}
+  .challenge-name{font-weight:700;text-align:center}
+  .challenge-desc{font-size:12.5px;text-align:center;color:#33465f;line-height:1.35}
+  .chooser-foot{color:#c4d2e6;font-size:12px;margin-top:10px;text-align:center}
+
+  /* ---------- simulator shell ---------- */
+  .sim-shell{background:linear-gradient(180deg,#f3f6fa,#dde4ee);border:1px solid var(--panel-border);
+    border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);overflow:hidden}
+  .sim-header{display:flex;align-items:center;gap:14px;padding:8px 14px;
+    background:linear-gradient(180deg,var(--kblue),var(--kblue-d));color:#fff}
+  .sim-logo{height:38px}
+  .sim-headinfo{flex:1}
+  .sim-challenge{font-weight:700;font-size:15px}
+  .sim-capacity{font-size:12px;opacity:.9}
+  .sim-headbtns{display:flex;gap:8px}
+
+  .panel{margin:10px;border:1px solid var(--panel-border);border-radius:6px;background:var(--panel)}
+  .top-panel{margin-bottom:6px}
+  .tabbar{display:flex;gap:2px;padding:4px 6px 0;background:linear-gradient(180deg,#cdd8e6,#bcc9da);
+    border-bottom:1px solid var(--panel-border);border-radius:6px 6px 0 0}
+  .tab{padding:5px 14px;background:var(--tab);border:1px solid var(--panel-border);border-bottom:none;
+    border-radius:6px 6px 0 0;font-size:13px;cursor:pointer;color:#30425c}
+  .tab.active{background:var(--tab-active);font-weight:700;margin-bottom:-1px;padding-bottom:6px}
+  .tab-body{padding:12px}
+  .top-body{min-height:120px}
+
+  /* run panel */
+  .run-panel{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+  .run-btns{display:flex;gap:10px}
+  .run-btncol{display:flex;flex-direction:column;gap:8px}
+  .btn-run{background:linear-gradient(180deg,#f7fafc,#cfdbea);border:1px solid #7f93af;border-radius:6px;
+    padding:8px 14px;font-size:13px;cursor:pointer;color:#20324a;box-shadow:0 1px 0 #fff inset;font-weight:600}
+  .btn-run:hover{background:linear-gradient(180deg,#ffffff,#dbe6f3)}
+  .btn-run:active{background:linear-gradient(180deg,#c4d3e6,#aebfd6)}
+  .btn-week{min-width:84px;font-size:14px}
+  .btn-run .sub{font-weight:400;font-size:10px;opacity:.75}
+  .bl-ctl{min-width:260px;flex:1}
+  .bl-label{font-weight:700;font-size:13px;margin-bottom:6px}
+  .bl-row{display:flex;align-items:center;gap:10px}
+  .bl-row input[type=range]{flex:1}
+  .bl-num{width:64px;padding:3px 5px;border:1px solid #8097b3;border-radius:4px}
+  .bl-prot{font-size:12px;margin-top:8px;color:#33465f}
+  .btn-plain{background:linear-gradient(180deg,#f2f6fa,#d6e0ec);border:1px solid #8097b3;border-radius:5px;
+    padding:5px 10px;font-size:12px;cursor:pointer;color:#20324a}
+  .btn-plain:hover{background:linear-gradient(180deg,#fff,#e2ebf6)}
+  .btn-reset{align-self:center;margin-top:6px}
+
+  /* params / memory */
+  .params-panel{display:flex;gap:40px}
+  .param-col{display:flex;flex-direction:column;gap:6px}
+  .param-head{font-weight:700;margin-bottom:4px}
+  .param-row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+  .param-label{font-size:12.5px}
+  .param-input{width:72px;padding:3px 5px;border:1px solid #8097b3;border-radius:4px}
+  .memory-panel{display:flex;gap:22px}
+  .mem-col{display:flex;flex-direction:column;gap:6px;min-width:180px}
+  .mem-title{font-weight:700}
+  .mem-status{font-size:12px;color:#33465f;min-height:16px;font-style:italic}
+
+  /* content */
+  .content-body{padding:8px}
+  .canvas-host{width:100%;height:440px;background:#fff;border:1px solid var(--panel-border);border-radius:4px;overflow:hidden}
+  .graph-canvas{display:block}
+
+  /* flight status */
+  .flight-status{display:flex;gap:16px;flex-wrap:wrap}
+  .fs-left{flex:1;min-width:360px}
+  .plane-canvas{display:block;width:100%;border:1px solid var(--panel-border);border-radius:6px;background:#fff}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:12px;margin-top:8px;color:#33465f}
+  .legend .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:middle}
+  .fs-right{width:320px;background:linear-gradient(180deg,#fbfdff,#e7eef8);border:1px solid var(--panel-border);
+    border-radius:6px;padding:12px}
+  .ws-title{font-weight:700;color:#30425c;margin-bottom:4px}
+  .ws-revenue{font-size:30px;font-weight:800;color:#13432a}
+  .ws-revenue.muted{color:#9aa7b8}
+  .ws-beat{font-size:12px;color:#5a6b82;margin-bottom:10px}
+  .ws-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ws-cell{background:#fff;border:1px solid #cdd8e6;border-radius:5px;padding:6px 8px}
+  .ws-cell.eco{border-left:4px solid rgb(0,102,255)}
+  .ws-cell.biz{border-left:4px solid rgb(0,180,0)}
+  .ws-k{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#7183a0}
+  .ws-v{font-size:16px;font-weight:700}
+  .ws-sub{font-size:11px;color:#6a7b93;margin-top:10px}
+  .ws-weektable{width:100%;border-collapse:collapse;margin-top:8px;font-size:11px}
+  .ws-weektable th,.ws-weektable td{border:1px solid #d4deeb;padding:2px 5px;text-align:center}
+  .ws-weektable th{background:#dde6f2}
+  .ws-dyn{margin-top:10px;padding-top:8px;border-top:1px dashed #b9c6d9}
+
+  /* help */
+  .help-overlay{position:fixed;inset:0;background:rgba(10,20,35,.55);display:flex;align-items:center;justify-content:center;z-index:50}
+  .help-win{background:#fff;max-width:640px;max-height:80vh;overflow:auto;padding:22px;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5);position:relative}
+  .help-win h1,.help-win h2,.help-win h3{color:var(--kblue-d)}
+  .help-close{position:sticky;bottom:0;float:right;margin-top:10px}
+</style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="assets.js"></script>
+  <script src="data.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
